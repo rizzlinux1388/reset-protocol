@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="night" x2="0" y2="1">
+      <stop stop-color="#17271d"/>
+      <stop offset=".48" stop-color="#283a2a"/>
+      <stop offset="1" stop-color="#142219"/>
+    </linearGradient>
+    <radialGradient id="lamplight" cx=".51" cy=".35" r=".65">
+      <stop stop-color="#c59652" stop-opacity=".32"/>
+      <stop offset=".42" stop-color="#ae8447" stop-opacity=".13"/>
+      <stop offset="1" stop-color="#ae8447" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="mist" x1="0" x2="1">
+      <stop stop-color="#87916a" stop-opacity="0"/>
+      <stop offset=".5" stop-color="#b9a875" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#87916a" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ground" x2="0" y2="1">
+      <stop stop-color="#34432d" stop-opacity="0"/>
+      <stop offset=".42" stop-color="#19271e" stop-opacity=".65"/>
+      <stop offset="1" stop-color="#101b15"/>
+    </linearGradient>
+    <radialGradient id="side-lamplight" r=".7">
+      <stop stop-color="#c99b59" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#c99b59" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="laboratory-glass" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#a7b493" stop-opacity=".28"/>
+      <stop offset=".5" stop-color="#7d9273" stop-opacity=".1"/>
+      <stop offset="1" stop-color="#c2a66d" stop-opacity=".22"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#night)"/>
+  <rect width="1600" height="1000" fill="url(#lamplight)"/>
+  <path d="M630 0h105l170 670H770zM820 0h55l120 650h-80z" fill="#d2aa68" opacity=".035"/>
+  <path d="M0 560c180-78 318-63 485-9 183 59 353 40 548-7 231-55 384-48 567 15v240H0z" fill="#344530" opacity=".36"/>
+  <path d="M0 650c208-62 344-32 520 18 204 58 386 52 570-4 224-68 347-61 510-7v200H0z" fill="url(#mist)"/>
+  <g fill="#43543b" opacity=".62">
+    <path d="M108 208c-18 52-48 94-82 140 21 9 43 9 63 0-22 40-49 77-78 115 26 10 53 8 78-6-21 42-45 77-68 113 31 12 64 9 94-8 29 18 61 22 96 11-23-40-47-77-68-118 26 13 51 15 77 6-29-39-56-76-77-116 21 9 42 9 63 0-33-46-65-88-82-140-5 39-9 68-16 96-9-28-14-57-20-93z"/>
+    <path d="M1488 262c-15 44-40 78-68 117 18 8 36 8 53 0-18 33-41 64-65 96 22 8 44 7 65-5-18 34-37 64-57 94 26 10 53 8 79-7 24 15 52 19 82 9-20-33-40-64-58-98 22 11 43 13 65 5-24-32-47-63-65-96 18 8 35 8 53 0-28-39-55-73-69-117-4 33-7 57-14 80-7-23-11-47-16-78z"/>
+    <path d="M326 362c-12 35-32 63-54 94 14 6 28 6 42 0-15 27-33 51-53 77 18 7 36 6 53-4-15 28-30 52-46 76 21 8 43 6 64-6 20 12 42 15 66 7-16-27-33-52-47-79 18 9 35 10 53 4-20-26-38-51-53-77 14 6 28 6 43 0-22-31-45-59-56-94-4 26-6 46-12 64-5-18-8-38-10-62z"/>
+  </g>
+  <g fill="#14231a" opacity=".82">
+    <path d="M0 740V520c35-21 71-28 108-20V445c-57-12-87-63-68-110 9-23 27-41 51-52-23-41-14-89 21-111 36-24 84-13 108 25 33-3 65 19 71 52 47 19 59 75 25 111-19 20-45 29-77 23v357z"/>
+    <path d="M1600 754V492c-34-18-68-23-103-17v-55c55-11 84-59 66-104-9-22-26-39-49-50 22-39 13-84-20-105-34-23-80-12-103 24-32-3-62 18-68 49-44 18-56 71-24 105 18 19 43 27 73 22v393z"/>
+  </g>
+  <g opacity=".72">
+    <circle cx="250" cy="340" r="300" fill="url(#side-lamplight)"/>
+    <circle cx="1350" cy="340" r="300" fill="url(#side-lamplight)"/>
+  </g>
+  <g fill="none" stroke="#c4a36a" stroke-linecap="round" stroke-linejoin="round" opacity=".5">
+    <rect x="36" y="205" width="124" height="150" rx="3" fill="#c4a36a" fill-opacity=".06" stroke-width="3"/>
+    <path d="M48 224h100M48 338h100" stroke-width="2"/>
+    <circle cx="98" cy="281" r="37" stroke-width="2"/>
+    <circle cx="98" cy="281" r="18" stroke-width="1.5"/>
+    <path d="M61 281h74M98 244v74M72 255l52 52M124 255l-52 52" stroke-width="1.5"/>
+    <g transform="translate(0,-82)">
+      <path d="M28 388h276l-13 14H40z" fill="#755839" stroke-width="3"/>
+      <path d="M44 402v145M280 402v145" stroke-width="5"/>
+      <rect x="48" y="344" width="18" height="42" fill="#745a3d" stroke-width="2"/>
+      <rect x="70" y="332" width="21" height="54" fill="#866746" stroke-width="2"/>
+      <rect x="95" y="350" width="14" height="36" fill="#6c563b" stroke-width="2"/>
+      <path d="M139 344v17l-15 26v28q0 10 10 10h34q10 0 10-10v-28l-15-26v-17z" fill="url(#laboratory-glass)" stroke-width="3"/>
+      <path d="M130 394h41v20q0 8-8 8h-25q-8 0-8-8z" fill="#9a844d" fill-opacity=".16" stroke-width="1.5"/>
+      <path d="M205 348v34l-22 42q-6 12 8 12h51q14 0 8-12l-22-42v-34z" fill="url(#laboratory-glass)" stroke-width="3"/>
+      <path d="M192 410h46l10 19q2 5-7 5h-52q-9 0-7-5z" fill="#b18c52" fill-opacity=".14" stroke-width="1.5"/>
+    </g>
+    <g transform="translate(0,-70)">
+      <path d="M1296 378h280l-13 14h-254z" fill="#755839" stroke-width="3"/>
+      <path d="M1313 392v132M1555 392v132" stroke-width="5"/>
+      <path d="M1351 352v18l-16 27v25q0 9 10 9h30q10 0 10-9v-25l-16-27v-18z" fill="url(#laboratory-glass)" stroke-width="3"/>
+      <path d="M1340 400h39v20q0 7-8 7h-23q-8 0-8-7z" fill="#a88a52" fill-opacity=".16" stroke-width="1.5"/>
+      <path d="M1421 341h16v31l14 21v29q0 9-10 9h-24q-10 0-10-9v-29l14-21z" fill="url(#laboratory-glass)" stroke-width="3"/>
+      <path d="M1409 399h40v22q0 7-8 7h-24q-8 0-8-7z" fill="#85916c" fill-opacity=".16" stroke-width="1.5"/>
+      <path d="M1496 351v21l-18 29v23q0 9 10 9h37q10 0 10-9v-23l-18-29v-21z" fill="url(#laboratory-glass)" stroke-width="3"/>
+      <path d="M1484 404h46v18q0 7-8 7h-30q-8 0-8-7z" fill="#a88a52" fill-opacity=".16" stroke-width="1.5"/>
+    </g>
+    <rect x="1404" y="202" width="142" height="121" rx="3" fill="#c4a36a" fill-opacity=".05" stroke-width="3"/>
+    <path d="M1416 218h118M1416 307h118" stroke-width="2"/>
+    <circle cx="1475" cy="263" r="29" stroke-width="2"/>
+    <circle cx="1475" cy="263" r="10" stroke-width="1.5"/>
+    <path d="M1446 263h58M1475 234v58M1454 242l42 42M1496 242l-42 42" stroke-width="1.5"/>
+  </g>
+  <g fill="#b9955d" opacity=".18">
+    <circle cx="62" cy="300" r="2"/><circle cx="76" cy="300" r="2"/><circle cx="90" cy="300" r="2"/>
+    <circle cx="1434" cy="286" r="2"/><circle cx="1448" cy="286" r="2"/><circle cx="1462" cy="286" r="2"/>
+  </g>
+  <g fill="#17251c" opacity=".62">
+    <path d="M0 1000V790c82-38 151-32 228 6 79-47 169-45 268-3 80-41 163-36 247 7 87-48 174-44 260 3 82-39 156-37 233 1 109-46 219-40 364 13v183z"/>
+  </g>
+  <g fill="#101b15" opacity=".34">
+    <path d="M0 1000V884c43-34 84-28 122 10 34-73 75-82 117-22 41-54 82-47 119 13 54-57 105-51 151 12 57-45 111-39 159 12 57-50 113-44 167 8 61-48 112-42 157 12 53-41 112-39 179 8 50-34 103-32 161 2 50-28 107-20 177 25v166z"/>
+  </g>
+  <rect y="680" width="1600" height="320" fill="url(#ground)"/>
+  <g fill="#ba965c" opacity=".24">
+    <circle cx="404" cy="266" r="2"/><circle cx="526" cy="419" r="1.5"/>
+    <circle cx="1110" cy="296" r="1.5"/><circle cx="1225" cy="438" r="2"/>
+    <circle cx="688" cy="343" r="1.5"/><circle cx="923" cy="228" r="1.5"/>
+    <circle cx="1020" cy="502" r="1.5"/><circle cx="587" cy="544" r="1"/>
+  </g>
+</svg>

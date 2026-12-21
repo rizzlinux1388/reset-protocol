@@ -1,0 +1,748 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#293c30">
+    <meta name="description" content="A visual prototype of five paired Victorian specimen card studies.">
+    <title>Specimen Studies — R.E.S.E.T. Protocol</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --forest: #293c30;
+        --olive: #536348;
+        --gold: #b38a45;
+        --brass: #806039;
+        --parchment: #e5d4b0;
+        --paper-light: #efe4c8;
+        --ink: #302e29;
+        --ink-soft: #665d4c;
+        --sans: "Lora", "Iowan Old Style", Georgia, serif;
+        --display: "Cinzel", "Iowan Old Style", Georgia, serif;
+        font-family: var(--sans);
+        color: var(--parchment);
+        background: var(--forest);
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        min-width: 320px;
+        min-height: 100vh;
+        margin: 0;
+        background:
+          radial-gradient(ellipse at 50% 0%, rgba(116, 132, 93, .26), transparent 46rem),
+          repeating-linear-gradient(45deg, rgba(229, 212, 176, .018) 0 1px, transparent 1px 5px),
+          #202e25;
+      }
+
+      .page-shell {
+        width: min(100% - 36px, 1440px);
+        margin: 0 auto;
+        padding: 38px 0 64px;
+      }
+
+      .masthead {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 24px;
+        padding-bottom: 24px;
+        border-bottom: 1px solid rgba(179, 138, 69, .65);
+      }
+
+      .eyebrow {
+        margin: 0 0 9px;
+        color: #d2b778;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: .18em;
+        text-transform: uppercase;
+      }
+
+      h1,
+      h2,
+      p {
+        margin-top: 0;
+      }
+
+      h1 {
+        margin-bottom: 10px;
+        color: var(--parchment);
+        font-family: var(--display);
+        font-size: clamp(30px, 5vw, 48px);
+        font-weight: 500;
+        line-height: 1.05;
+      }
+
+      .intro {
+        max-width: 680px;
+        margin-bottom: 0;
+        color: #d0c29e;
+        font-size: 15px;
+        line-height: 1.65;
+      }
+
+      .back-link {
+        flex: 0 0 auto;
+        padding: 9px 13px;
+        border: 1px solid var(--gold);
+        border-radius: 4px;
+        color: var(--parchment);
+        font-size: 13px;
+        text-decoration: none;
+      }
+
+      .back-link:hover {
+        background: rgba(179, 138, 69, .16);
+      }
+
+      button:focus-visible,
+      a:focus-visible {
+        outline: 3px solid #e0bd69;
+        outline-offset: 3px;
+      }
+
+      .instructions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 22px 0 28px;
+        color: #d0c29e;
+        font-size: 13px;
+      }
+
+      .instructions::before {
+        width: 7px;
+        height: 7px;
+        flex: 0 0 auto;
+        border-radius: 50%;
+        background: var(--gold);
+        content: "";
+      }
+
+      .studies {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        align-items: start;
+        gap: 22px;
+      }
+
+      .study {
+        min-width: 0;
+      }
+
+      .plate-caption {
+        min-height: 42px;
+        margin: 0 0 10px;
+        color: var(--parchment);
+        font-family: var(--display);
+        font-size: 14px;
+        letter-spacing: .04em;
+      }
+
+      .plate-caption small {
+        display: block;
+        margin-top: 4px;
+        color: #c9b88f;
+        font-family: var(--sans);
+        font-size: 11px;
+        letter-spacing: 0;
+      }
+
+      .specimen-card {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        aspect-ratio: 2.75 / 4.75;
+        overflow: hidden;
+        border: 6px double var(--brass);
+        border-radius: 15px;
+        background:
+          radial-gradient(ellipse at 50% 45%, rgba(255, 255, 255, .4), transparent 65%),
+          repeating-linear-gradient(135deg, rgba(91, 64, 32, .035) 0 1px, transparent 1px 5px),
+          var(--parchment);
+        box-shadow:
+          inset 0 0 0 1px rgba(255, 248, 224, .8),
+          0 12px 24px rgba(0, 0, 0, .28);
+        transform: rotate(0deg);
+        transform-origin: center;
+        transition: transform 450ms cubic-bezier(.2, .75, .25, 1);
+      }
+
+      .specimen-card[data-orientation="reversed"] {
+        transform: rotate(180deg);
+      }
+
+      .specimen-card::before {
+        position: absolute;
+        z-index: 3;
+        inset: 5px;
+        border: 1px solid rgba(128, 96, 57, .56);
+        border-radius: 8px;
+        content: "";
+        pointer-events: none;
+      }
+
+      .state-panel {
+        position: relative;
+        display: flex;
+        flex: 1 1 50%;
+        min-height: 0;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+
+      .state-panel--dormant {
+        transform: rotate(180deg);
+      }
+
+      .state-label {
+        position: absolute;
+        z-index: 2;
+        top: 7px;
+        left: 50%;
+        padding: 3px 12px 4px;
+        border: 1px solid rgba(128, 96, 57, .68);
+        border-radius: 2px;
+        background: rgba(239, 228, 200, .88);
+        color: var(--ink);
+        font-family: var(--display);
+        font-size: clamp(10px, 1vw, 14px);
+        font-weight: 700;
+        letter-spacing: .1em;
+        transform: translateX(-50%);
+      }
+
+      .artwork {
+        display: block;
+        width: 100%;
+        height: 100%;
+        max-height: 210px;
+        overflow: visible;
+      }
+
+      .expression--dormant {
+        display: none;
+      }
+
+      [data-mood="dormant"] .expression--active {
+        display: none;
+      }
+
+      [data-mood="dormant"] .expression--dormant {
+        display: inline;
+      }
+
+      .etch {
+        fill: none;
+        stroke: rgba(48, 46, 41, .32);
+        stroke-linecap: round;
+        stroke-width: 1.2;
+      }
+
+      .eye-white {
+        fill: #f3ead4;
+        stroke: #493c2b;
+        stroke-width: 2;
+      }
+
+      .pupil {
+        fill: #302e29;
+      }
+
+      .face-line {
+        fill: none;
+        stroke: #493c2b;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 2.8;
+      }
+
+      .mouth-fill {
+        fill: #9c5844;
+        stroke: #493c2b;
+        stroke-width: 1.7;
+      }
+
+      .vessel-shadow {
+        fill: rgba(48, 46, 41, .2);
+      }
+
+      .glass-body {
+        fill: url(#glass-wash);
+        stroke: #806039;
+        stroke-width: 2;
+      }
+
+      .glass-reflection {
+        fill: none;
+        stroke: rgba(255, 251, 229, .76);
+        stroke-linecap: round;
+      }
+
+      .brass {
+        fill: url(#brass-wash);
+        stroke: #624823;
+        stroke-width: 1.4;
+      }
+
+      .brass-detail {
+        fill: #e5c779;
+        stroke: #624823;
+        stroke-width: 1;
+      }
+
+      .silhouette {
+        fill: var(--specimen);
+        stroke: #59452d;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 3;
+      }
+
+      .silhouette-shadow {
+        fill: rgba(48, 46, 41, .16);
+      }
+
+      .highlight {
+        fill: rgba(255, 248, 221, .34);
+        stroke: rgba(89, 69, 45, .35);
+        stroke-width: 1;
+      }
+
+      .study--ochre { --specimen: #d5a52f; }
+      .study--blue { --specimen: #5489a9; }
+      .study--rose { --specimen: #c77c91; }
+      .study--vermilion { --specimen: #a94d3e; }
+      .study--olive { --specimen: #789b48; }
+
+      .card-actions {
+        display: flex;
+        justify-content: center;
+        margin-top: 12px;
+      }
+
+      .rotate-button {
+        min-height: 39px;
+        padding: 8px 13px;
+        border: 1px solid var(--gold);
+        border-radius: 4px;
+        background: var(--forest);
+        color: var(--parchment);
+        cursor: pointer;
+        font: inherit;
+        font-size: 12px;
+      }
+
+      .rotate-button:hover {
+        background: #394d3a;
+      }
+
+      .status {
+        min-height: 1.5em;
+        margin: 18px 0 0;
+        color: #e5d4b0;
+        font-size: 13px;
+      }
+
+      .notes {
+        max-width: 780px;
+        margin: 48px auto 0;
+        padding: 18px 20px;
+        border: 1px solid rgba(179, 138, 69, .58);
+        border-radius: 6px;
+        background: rgba(32, 46, 37, .74);
+        color: #d0c29e;
+        font-size: 13px;
+        line-height: 1.6;
+      }
+
+      .notes strong {
+        color: var(--parchment);
+        font-family: var(--display);
+        font-weight: 500;
+      }
+
+      .art-library {
+        position: absolute;
+        width: 0;
+        height: 0;
+        overflow: hidden;
+      }
+
+      @media (max-width: 1180px) {
+        .studies {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 26px 20px;
+        }
+
+        .specimen-card {
+          max-width: 270px;
+          margin: 0 auto;
+        }
+      }
+
+      @media (max-width: 680px) {
+        .page-shell {
+          width: min(100% - 28px, 460px);
+          padding-top: 25px;
+        }
+
+        .masthead {
+          flex-direction: column;
+          gap: 18px;
+        }
+
+        .studies {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 24px 14px;
+        }
+
+        .plate-caption {
+          min-height: 38px;
+          font-size: 12px;
+        }
+
+        .plate-caption small {
+          font-size: 10px;
+        }
+
+        .specimen-card {
+          border-width: 5px;
+          border-radius: 12px;
+        }
+
+        .state-label {
+          top: 5px;
+          padding: 2px 6px 3px;
+          font-size: 9px;
+        }
+
+        .artwork {
+          max-height: 155px;
+        }
+
+        .rotate-button {
+          width: 100%;
+          padding-inline: 5px;
+          font-size: 11px;
+        }
+      }
+
+      @media (max-width: 390px) {
+        .studies {
+          grid-template-columns: 1fr;
+          max-width: 270px;
+          margin: 0 auto;
+        }
+
+        .plate-caption {
+          min-height: 0;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+          transition-duration: .01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg class="art-library" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="glass-wash" x1="0" x2="1" y1="0" y2="1">
+          <stop offset="0" stop-color="#f8f2dc" stop-opacity=".76" />
+          <stop offset=".24" stop-color="#d7e3d4" stop-opacity=".35" />
+          <stop offset=".72" stop-color="#b6c8bc" stop-opacity=".21" />
+          <stop offset="1" stop-color="#fff7df" stop-opacity=".58" />
+        </linearGradient>
+        <linearGradient id="brass-wash" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stop-color="#e2c47a" />
+          <stop offset=".48" stop-color="#a47c3d" />
+          <stop offset="1" stop-color="#74572e" />
+        </linearGradient>
+        <symbol id="vessel-back" viewBox="0 0 240 180">
+          <ellipse class="vessel-shadow" cx="120" cy="158" rx="57" ry="7" />
+          <path class="glass-body" d="M92 27h56v12c0 8 13 14 22 22 9 9 13 19 13 32v33c0 14-9 23-22 29v8H79v-8c-13-6-22-15-22-29V93c0-13 4-23 13-32 9-8 22-14 22-22z" />
+          <path d="M69 91h102v35c0 10-5 18-14 24H83c-9-6-14-14-14-24z" fill="#b9c9b6" opacity=".14" />
+          <path class="brass" d="M52 31q0-6 8-6h120q8 0 8 6v8H52z" />
+          <path class="brass" d="M52 145q0-4 6-4h124q6 0 6 4v8H52z" />
+          <path class="brass-detail" d="M59 27h122v3H59zM58 148h124v2H58z" />
+          <circle class="brass-detail" cx="62" cy="34" r="2" />
+          <circle class="brass-detail" cx="178" cy="34" r="2" />
+          <circle class="brass-detail" cx="62" cy="148" r="2" />
+          <circle class="brass-detail" cx="178" cy="148" r="2" />
+        </symbol>
+        <symbol id="vessel-front" viewBox="0 0 240 180">
+          <path d="M67 70q9-8 11 8v48q0 12 8 18" class="glass-reflection" stroke-width="3" opacity=".8" />
+          <path d="M173 76v48q0 10-6 17" class="glass-reflection" stroke-width="1.5" opacity=".7" />
+          <path d="M105 44h30" class="glass-reflection" stroke-width="1.6" opacity=".8" />
+          <path d="M71 88v27M169 88v27" class="glass-reflection" stroke-width="1" opacity=".45" />
+          <path d="M56 40h128" fill="none" stroke="#624823" stroke-width="1.2" />
+          <path d="M56 140h128" fill="none" stroke="#624823" stroke-width="1.2" />
+          <path d="M109 26h22" fill="none" stroke="#f0d994" stroke-width="1.2" opacity=".7" />
+        </symbol>
+        <symbol id="body-round" viewBox="0 0 240 180">
+          <g class="silhouette-shadow" transform="translate(2 3)">
+            <path d="M100 78 88 61M92 94 69 91M99 111 80 128M119 73 119 51M139 82 155 65M148 99 170 96M140 118 158 135M119 126v15" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="10" />
+            <circle cx="119" cy="99" r="31" />
+            <circle cx="86" cy="58" r="6" /><circle cx="66" cy="90" r="6" /><circle cx="77" cy="131" r="6" />
+            <circle cx="119" cy="47" r="6" /><circle cx="159" cy="62" r="6" /><circle cx="174" cy="95" r="6" />
+            <circle cx="162" cy="138" r="6" /><circle cx="119" cy="144" r="6" />
+          </g>
+          <path d="M100 78 88 61M92 94 69 91M99 111 80 128M119 73 119 51M139 82 155 65M148 99 170 96M140 118 158 135M119 126v15" fill="none" stroke="var(--specimen)" stroke-linecap="round" stroke-width="10" />
+          <circle class="silhouette" cx="86" cy="58" r="6" /><circle class="silhouette" cx="66" cy="90" r="6" /><circle class="silhouette" cx="77" cy="131" r="6" />
+          <circle class="silhouette" cx="119" cy="47" r="6" /><circle class="silhouette" cx="159" cy="62" r="6" /><circle class="silhouette" cx="174" cy="95" r="6" />
+          <circle class="silhouette" cx="162" cy="138" r="6" /><circle class="silhouette" cx="119" cy="144" r="6" />
+          <circle class="silhouette" cx="119" cy="99" r="31" />
+          <path class="highlight" d="M101 84q14-19 30-7M98 104q8 14 18 16" />
+          <circle cx="139" cy="113" r="2" fill="#59452d" opacity=".55" />
+          <circle cx="101" cy="115" r="1.6" fill="#59452d" opacity=".45" />
+        </symbol>
+        <symbol id="body-flow" viewBox="0 0 240 180">
+          <path d="M101 82C78 68 68 58 74 48c4-7 13-6 14 1M91 100C66 99 56 105 59 115c2 8 11 8 14 3M100 117C82 132 80 145 91 148c8 2 12-5 10-10M137 79c22-15 27-27 19-34-6-5-13-1-12 5M149 98c25-5 37 1 35 11-2 8-10 9-15 3M139 119c17 18 16 31 5 33-8 1-12-5-9-11" fill="none" stroke="var(--specimen)" stroke-linecap="round" stroke-linejoin="round" stroke-width="11" />
+          <path d="M101 82C78 68 68 58 74 48c4-7 13-6 14 1M91 100C66 99 56 105 59 115c2 8 11 8 14 3M100 117C82 132 80 145 91 148c8 2 12-5 10-10M137 79c22-15 27-27 19-34-6-5-13-1-12 5M149 98c25-5 37 1 35 11-2 8-10 9-15 3M139 119c17 18 16 31 5 33-8 1-12-5-9-11" fill="none" stroke="#59452d" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" />
+          <path class="silhouette" d="M100 76q18-17 38-3 15 12 10 33-5 22-25 27-22 4-34-13-12-17-2-34 4-7 13-10z" />
+          <path class="highlight" d="M103 81q13-12 25-3M98 105q1 14 12 20" />
+          <path class="etch" d="M81 62q8 6 12 13M70 111q8 0 13 4M151 56q-7 5-10 12" />
+        </symbol>
+        <symbol id="body-curl" viewBox="0 0 240 180">
+          <path d="M99 88C80 77 77 65 84 59c7-6 15 1 11 7-2 3-6 3-7 0M141 86c17-17 31-18 35-9 4 8-4 14-10 9-3-2-2-6 1-7M98 112c-21 7-28 18-21 25 6 7 15 2 11-4M142 112c17 8 23 19 16 25-6 6-14 1-10-5" fill="none" stroke="var(--specimen)" stroke-linecap="round" stroke-linejoin="round" stroke-width="12" />
+          <path d="M99 88C80 77 77 65 84 59c7-6 15 1 11 7-2 3-6 3-7 0M141 86c17-17 31-18 35-9 4 8-4 14-10 9-3-2-2-6 1-7M98 112c-21 7-28 18-21 25 6 7 15 2 11-4M142 112c17 8 23 19 16 25-6 6-14 1-10-5" fill="none" stroke="#59452d" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" />
+          <path class="silhouette" d="M100 77q11-10 21-4 12-9 23 1 18 2 18 18 10 12-1 24-2 18-18 18-11 11-23 3-17 4-24-11-15-9-9-24-5-15 13-25z" />
+          <path class="highlight" d="M101 81q12-9 20-2M147 88q8 8 4 17" />
+          <path class="etch" d="M87 104q-3 10 5 17M143 124q-9 8-17 6" />
+        </symbol>
+        <symbol id="body-soft-spike" viewBox="0 0 240 180">
+          <path class="silhouette" d="M116 66q10-11 18 1 17-3 19 13 15 5 8 19 11 13-2 22 3 16-13 18-8 14-21 5-12 10-21-3-16 5-19-11-15-8-4-20-10-13 3-22-3-14 11-18 6-15 21-4z" />
+          <path d="M104 79q-18-13-26-3M99 96q-22-5-29 5M101 115q-18 10-17 20M140 75q13-16 23-10M151 96q20-8 27 2M147 117q17 7 20 18" fill="none" stroke="var(--specimen)" stroke-linecap="round" stroke-width="9" />
+          <path d="M104 79q-18-13-26-3M99 96q-22-5-29 5M101 115q-18 10-17 20M140 75q13-16 23-10M151 96q20-8 27 2M147 117q17 7 20 18" fill="none" stroke="#59452d" stroke-linecap="round" stroke-width="2.2" />
+          <circle cx="76" cy="76" r="4" class="silhouette" /><circle cx="67" cy="101" r="4" class="silhouette" />
+          <circle cx="84" cy="137" r="4" class="silhouette" /><circle cx="165" cy="64" r="4" class="silhouette" />
+          <circle cx="179" cy="98" r="4" class="silhouette" /><circle cx="169" cy="137" r="4" class="silhouette" />
+          <path class="highlight" d="M107 82q13-11 23-2M104 111q3 10 13 13" />
+          <path class="etch" d="M132 78q10 3 12 11M94 103q-1 8 5 14" />
+        </symbol>
+        <symbol id="body-asym" viewBox="0 0 240 180">
+          <path d="M101 83C81 76 72 63 78 55c6-7 14-3 12 3M96 105C75 104 67 114 73 122c5 7 12 4 11-1M106 119c-10 16-8 27 1 28 8 1 11-6 7-11M139 79c12-19 25-23 31-15 5 7 0 13-6 12M150 97c24-9 38-3 36 7-2 9-12 11-17 4M143 117c12 13 12 24 3 27-7 2-12-4-9-10" fill="none" stroke="var(--specimen)" stroke-linecap="round" stroke-linejoin="round" stroke-width="10" />
+          <path d="M101 83C81 76 72 63 78 55c6-7 14-3 12 3M96 105C75 104 67 114 73 122c5 7 12 4 11-1M106 119c-10 16-8 27 1 28 8 1 11-6 7-11M139 79c12-19 25-23 31-15 5 7 0 13-6 12M150 97c24-9 38-3 36 7-2 9-12 11-17 4M143 117c12 13 12 24 3 27-7 2-12-4-9-10" fill="none" stroke="#59452d" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" />
+          <path class="silhouette" d="M112 73q12-8 21 3 18-4 22 13 10 9 2 21 4 15-9 20-11 16-24 5-15 7-20-7-17-3-12-19-12-14 3-23 2-13 17-13z" />
+          <path class="highlight" d="M107 81q11-10 20-2M100 106q3 13 12 18" />
+          <path class="etch" d="M148 107q-2 9-10 14M93 89q5-7 11-8" />
+        </symbol>
+      </defs>
+    </svg>
+
+    <main class="page-shell">
+      <header class="masthead">
+        <div>
+          <p class="eyebrow">R.E.S.E.T. Protocol · Visual study</p>
+          <h1>Specimen Studies</h1>
+          <p class="intro">Five early creature forms, each observed in two states within a shared glass vessel. These are exploratory card concepts, not final production artwork.</p>
+        </div>
+        <a class="back-link" href="./">Return to the game</a>
+      </header>
+
+      <p class="instructions">Use each button to turn the card and compare which state reads upright.</p>
+      <section class="studies" aria-label="Five paired specimen card studies">
+        <article class="study study--ochre">
+          <h2 class="plate-caption">Plate I <small>Compact, rounded form</small></h2>
+          <div class="specimen-card" data-orientation="upright" aria-label="Two-state specimen card, active above and dormant inverted below">
+            <div class="state-panel state-panel--active">
+              <span class="state-label">ACTIVE</span>
+              <svg class="artwork" viewBox="0 0 240 180" role="img" aria-label="A round creature alert inside a glass specimen jar">
+                <use href="#vessel-back" />
+                <use href="#body-round" />
+                <g class="expression--active">
+                  <ellipse class="eye-white" cx="108" cy="94" rx="7" ry="9" /><ellipse class="eye-white" cx="131" cy="94" rx="7" ry="9" />
+                  <circle class="pupil" cx="110" cy="95" r="2.8" /><circle class="pupil" cx="133" cy="95" r="2.8" />
+                  <path class="face-line" d="M101 83q7-5 13 0M125 83q7-5 13 0M108 111q11 11 23 0" />
+                </g>
+                <g class="expression--dormant">
+                  <path class="face-line" d="M101 96q7 6 14 0M124 96q7 6 14 0M110 113q9 5 18 0" />
+                </g>
+                <use href="#vessel-front" />
+              </svg>
+            </div>
+            <div class="state-panel state-panel--dormant">
+              <span class="state-label">DORMANT</span>
+              <svg class="artwork" viewBox="0 0 240 180" data-mood="dormant" role="img" aria-label="The same round creature resting inside its glass specimen jar">
+                <use href="#vessel-back" /><use href="#body-round" />
+                <g class="expression--active">
+                  <ellipse class="eye-white" cx="108" cy="94" rx="7" ry="9" /><ellipse class="eye-white" cx="131" cy="94" rx="7" ry="9" />
+                  <circle class="pupil" cx="110" cy="95" r="2.8" /><circle class="pupil" cx="133" cy="95" r="2.8" />
+                  <path class="face-line" d="M101 83q7-5 13 0M125 83q7-5 13 0M108 111q11 11 23 0" />
+                </g>
+                <g class="expression--dormant"><path class="face-line" d="M101 96q7 6 14 0M124 96q7 6 14 0M110 113q9 5 18 0" /></g>
+                <use href="#vessel-front" />
+              </svg>
+            </div>
+          </div>
+          <div class="card-actions"><button class="rotate-button" type="button" aria-pressed="false">Turn card 180°</button></div>
+        </article>
+
+        <article class="study study--blue">
+          <h2 class="plate-caption">Plate II <small>Flowing, elongated tendrils</small></h2>
+          <div class="specimen-card" data-orientation="upright" aria-label="Two-state specimen card, active above and dormant inverted below">
+            <div class="state-panel state-panel--active">
+              <span class="state-label">ACTIVE</span>
+              <svg class="artwork" viewBox="0 0 240 180" role="img" aria-label="An elongated creature with flowing tendrils in a glass specimen jar">
+                <use href="#vessel-back" /><use href="#body-flow" />
+                <g class="expression--active">
+                  <ellipse class="eye-white" cx="108" cy="96" rx="7" ry="9" /><ellipse class="eye-white" cx="131" cy="96" rx="7" ry="9" />
+                  <circle class="pupil" cx="110" cy="96" r="2.8" /><circle class="pupil" cx="133" cy="96" r="2.8" />
+                  <path class="face-line" d="M101 85q7-4 13 0M125 85q7-4 13 0M108 112q11 9 23 0" />
+                </g>
+                <g class="expression--dormant"><path class="face-line" d="M101 98q7 5 14 0M124 98q7 5 14 0M111 113q8 4 16 0" /></g>
+                <use href="#vessel-front" />
+              </svg>
+            </div>
+            <div class="state-panel state-panel--dormant">
+              <span class="state-label">DORMANT</span>
+              <svg class="artwork" viewBox="0 0 240 180" data-mood="dormant" role="img" aria-label="The same elongated creature sleeping inside its glass specimen jar">
+                <use href="#vessel-back" /><use href="#body-flow" />
+                <g class="expression--active">
+                  <ellipse class="eye-white" cx="108" cy="96" rx="7" ry="9" /><ellipse class="eye-white" cx="131" cy="96" rx="7" ry="9" />
+                  <circle class="pupil" cx="110" cy="96" r="2.8" /><circle class="pupil" cx="133" cy="96" r="2.8" />
+                  <path class="face-line" d="M101 85q7-4 13 0M125 85q7-4 13 0M108 112q11 9 23 0" />
+                </g>
+                <g class="expression--dormant"><path class="face-line" d="M101 98q7 5 14 0M124 98q7 5 14 0M111 113q8 4 16 0" /></g>
+                <use href="#vessel-front" />
+              </svg>
+            </div>
+          </div>
+          <div class="card-actions"><button class="rotate-button" type="button" aria-pressed="false">Turn card 180°</button></div>
+        </article>
+
+        <article class="study study--rose">
+          <h2 class="plate-caption">Plate III <small>Curled, trumpet-like appendages</small></h2>
+          <div class="specimen-card" data-orientation="upright" aria-label="Two-state specimen card, active above and dormant inverted below">
+            <div class="state-panel state-panel--active">
+              <span class="state-label">ACTIVE</span>
+              <svg class="artwork" viewBox="0 0 240 180" role="img" aria-label="A curled creature with trumpet-like appendages in a glass specimen jar">
+                <use href="#vessel-back" /><use href="#body-curl" />
+                <g class="expression--active">
+                  <ellipse class="eye-white" cx="108" cy="96" rx="7" ry="9" /><ellipse class="eye-white" cx="131" cy="96" rx="7" ry="9" />
+                  <circle class="pupil" cx="110" cy="96" r="2.8" /><circle class="pupil" cx="133" cy="96" r="2.8" />
+                  <path class="face-line" d="M101 85q7-5 13 0M125 85q7-5 13 0M108 113q11 10 23 0" />
+                </g>
+                <g class="expression--dormant"><path class="face-line" d="M101 98q7 5 14 0M124 98q7 5 14 0M111 114q8 4 16 0" /></g>
+                <use href="#vessel-front" />
+              </svg>
+            </div>
+            <div class="state-panel state-panel--dormant">
+              <span class="state-label">DORMANT</span>
+              <svg class="artwork" viewBox="0 0 240 180" data-mood="dormant" role="img" aria-label="The same curled creature resting inside its glass specimen jar">
+                <use href="#vessel-back" /><use href="#body-curl" />
+                <g class="expression--active">
+                  <ellipse class="eye-white" cx="108" cy="96" rx="7" ry="9" /><ellipse class="eye-white" cx="131" cy="96" rx="7" ry="9" />
+                  <circle class="pupil" cx="110" cy="96" r="2.8" /><circle class="pupil" cx="133" cy="96" r="2.8" />
+                  <path class="face-line" d="M101 85q7-5 13 0M125 85q7-5 13 0M108 113q11 10 23 0" />
+                </g>
+                <g class="expression--dormant"><path class="face-line" d="M101 98q7 5 14 0M124 98q7 5 14 0M111 114q8 4 16 0" /></g>
+                <use href="#vessel-front" />
+              </svg>
+            </div>
+          </div>
+          <div class="card-actions"><button class="rotate-button" type="button" aria-pressed="false">Turn card 180°</button></div>
+        </article>
+
+        <article class="study study--vermilion">
+          <h2 class="plate-caption">Plate IV <small>Irregular, softly lobed shape</small></h2>
+          <div class="specimen-card" data-orientation="upright" aria-label="Two-state specimen card, active above and dormant inverted below">
+            <div class="state-panel state-panel--active">
+              <span class="state-label">ACTIVE</span>
+              <svg class="artwork" viewBox="0 0 240 180" role="img" aria-label="A softly lobed creature with a distinct outline in a glass specimen jar">
+                <use href="#vessel-back" /><use href="#body-soft-spike" />
+                <g class="expression--active">
+                  <ellipse class="eye-white" cx="108" cy="96" rx="7" ry="9" /><ellipse class="eye-white" cx="131" cy="96" rx="7" ry="9" />
+                  <circle class="pupil" cx="110" cy="96" r="2.8" /><circle class="pupil" cx="133" cy="96" r="2.8" />
+                  <path class="face-line" d="M101 85q7-4 13 0M125 85q7-4 13 0M108 113q11 10 23 0" />
+                </g>
+                <g class="expression--dormant"><path class="face-line" d="M101 98q7 5 14 0M124 98q7 5 14 0M111 114q8 4 16 0" /></g>
+                <use href="#vessel-front" />
+              </svg>
+            </div>
+            <div class="state-panel state-panel--dormant">
+              <span class="state-label">DORMANT</span>
+              <svg class="artwork" viewBox="0 0 240 180" data-mood="dormant" role="img" aria-label="The same softly lobed creature resting inside its glass specimen jar">
+                <use href="#vessel-back" /><use href="#body-soft-spike" />
+                <g class="expression--active">
+                  <ellipse class="eye-white" cx="108" cy="96" rx="7" ry="9" /><ellipse class="eye-white" cx="131" cy="96" rx="7" ry="9" />
+                  <circle class="pupil" cx="110" cy="96" r="2.8" /><circle class="pupil" cx="133" cy="96" r="2.8" />
+                  <path class="face-line" d="M101 85q7-4 13 0M125 85q7-4 13 0M108 113q11 10 23 0" />
+                </g>
+                <g class="expression--dormant"><path class="face-line" d="M101 98q7 5 14 0M124 98q7 5 14 0M111 114q8 4 16 0" /></g>
+                <use href="#vessel-front" />
+              </svg>
+            </div>
+          </div>
+          <div class="card-actions"><button class="rotate-button" type="button" aria-pressed="false">Turn card 180°</button></div>
+        </article>
+
+        <article class="study study--olive">
+          <h2 class="plate-caption">Plate V <small>Asymmetrical, curling tendrils</small></h2>
+          <div class="specimen-card" data-orientation="upright" aria-label="Two-state specimen card, active above and dormant inverted below">
+            <div class="state-panel state-panel--active">
+              <span class="state-label">ACTIVE</span>
+              <svg class="artwork" viewBox="0 0 240 180" role="img" aria-label="An asymmetrical creature with curling tendrils in a glass specimen jar">
+                <use href="#vessel-back" /><use href="#body-asym" />
+                <g class="expression--active">
+                  <ellipse class="eye-white" cx="108" cy="96" rx="7" ry="9" /><ellipse class="eye-white" cx="131" cy="96" rx="7" ry="9" />
+                  <circle class="pupil" cx="110" cy="96" r="2.8" /><circle class="pupil" cx="133" cy="96" r="2.8" />
+                  <path class="face-line" d="M101 85q7-4 13 0M125 85q7-4 13 0M108 113q11 10 23 0" />
+                </g>
+                <g class="expression--dormant"><path class="face-line" d="M101 98q7 5 14 0M124 98q7 5 14 0M111 114q8 4 16 0" /></g>
+                <use href="#vessel-front" />
+              </svg>
+            </div>
+            <div class="state-panel state-panel--dormant">
+              <span class="state-label">DORMANT</span>
+              <svg class="artwork" viewBox="0 0 240 180" data-mood="dormant" role="img" aria-label="The same asymmetrical creature resting inside its glass specimen jar">
+                <use href="#vessel-back" /><use href="#body-asym" />
+                <g class="expression--active">
+                  <ellipse class="eye-white" cx="108" cy="96" rx="7" ry="9" /><ellipse class="eye-white" cx="131" cy="96" rx="7" ry="9" />
+                  <circle class="pupil" cx="110" cy="96" r="2.8" /><circle class="pupil" cx="133" cy="96" r="2.8" />
+                  <path class="face-line" d="M101 85q7-4 13 0M125 85q7-4 13 0M108 113q11 10 23 0" />
+                </g>
+                <g class="expression--dormant"><path class="face-line" d="M101 98q7 5 14 0M124 98q7 5 14 0M111 114q8 4 16 0" /></g>
+                <use href="#vessel-front" />
+              </svg>
+            </div>
+          </div>
+          <div class="card-actions"><button class="rotate-button" type="button" aria-pressed="false">Turn card 180°</button></div>
+        </article>
+      </section>
+
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+      <aside class="notes">
+        <strong>Prototype notes</strong><br>
+        Each pair repeats the same silhouette and vessel; only the expression changes between states. The glass reflections and brass fittings are deliberately restrained so the creature and state labels remain legible.
+      </aside>
+    </main>
+
+    <script>
+      const status = document.querySelector("#status");
+      for (const button of document.querySelectorAll(".rotate-button")) {
+        button.addEventListener("click", () => {
+          const card = button.closest(".study").querySelector(".specimen-card");
+          const reversed = card.dataset.orientation !== "reversed";
+          card.dataset.orientation = reversed ? "reversed" : "upright";
+          button.setAttribute("aria-pressed", String(reversed));
+          status.textContent = reversed
+            ? "Card turned: DORMANT is upright."
+            : "Card returned: ACTIVE is upright.";
+        });
+      }
+    </script>
+  </body>
+</html>

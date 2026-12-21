@@ -1,0 +1,180 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const themes = [
+  { id: 'victorian', label: 'Victorian' },
+  { id: 'dossier', label: 'Dossier' },
+  { id: 'classic', label: 'Classic' },
+] as const
+
+const viewports = [
+  { name: 'desktop', width: 1280, height: 900 },
+  { name: 'mobile', width: 375, height: 812 },
+] as const
+
+async function expectNoPageOverflow(page: Page) {
+  const widths = await page.evaluate(() => ({
+    viewport: window.innerWidth,
+    document: document.documentElement.scrollWidth,
+  }))
+  expect(widths.document).toBeLessThanOrEqual(widths.viewport)
+}
+
+async function expectKeyboardFocus(page: Page, selector: string) {
+  const target = page.locator(selector)
+  let focused = false
+  for (let index = 0; index < 30; index += 1) {
+    await page.keyboard.press('Tab')
+    focused = await target.evaluate((element) => document.activeElement === element)
+    if (focused) break
+  }
+
+  expect(focused).toBe(true)
+  await expect(target).toHaveCSS('outline-style', 'solid')
+  await expect(target).toHaveCSS('outline-width', '2px')
+}
+
+for (const theme of themes) {
+  for (const viewport of viewports) {
+    test(`${theme.label} setup and hand work at ${viewport.name} width`, async ({ page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height })
+      await page.goto('/')
+
+      const themeGroup = page.getByRole('group', { name: 'Theme' })
+      await themeGroup.getByRole('button', { name: theme.label }).click()
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme.id)
+      await expect(themeGroup.getByRole('button', { name: theme.label })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
+
+      await expectKeyboardFocus(page, 'button.primary-button')
+      await page.getByRole('button', { name: 'Deal the cards' }).click()
+
+      await expect(page.getByRole('region', { name: 'Game table' })).toBeVisible()
+      await expect(page.getByRole('img', { name: /Virus/ })).toHaveCount(4)
+      await expectNoPageOverflow(page)
+
+      const legalCard = page.locator('button[aria-label^="Play "]:not([disabled])').first()
+      await legalCard.click()
+      const logName = theme.id === 'victorian' ? 'Experiment Log' : 'Game log'
+      await expect(page.getByRole('complementary', { name: logName })).toContainText('You played')
+      await expectNoPageOverflow(page)
+    })
+  }
+}
+
+test('plays through Joker choice, Virus movement, and final-screen actions', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.clock.install()
+  await page.addInitScript((seed: number) => {
+    let value = seed >>> 0
+    Math.random = () => {
+      value += 0x6d2b79f5
+      let next = value
+      next = Math.imul(next ^ (next >>> 15), next | 1)
+      next ^= next + Math.imul(next ^ (next >>> 7), next | 61)
+      return ((next ^ (next >>> 14)) >>> 0) / 4294967296
+    }
+  }, 1)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/')
+  await page.getByRole('group', { name: 'Bot difficulty' }).getByRole('button', { name: 'Easy' }).click()
+  await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Victorian' }).click()
+  await page.getByRole('button', { name: 'Deal the cards' }).click()
+
+  let sawJokerChoice = false
+  let sawVirusMovement = false
+  for (let action = 0; action < 300; action += 1) {
+    if (await page.getByRole('button', { name: 'Play again' }).count()) break
+
+    const jokerChoice = page.getByRole('region', { name: 'Joker choice' })
+    if (await jokerChoice.count()) {
+      sawJokerChoice = true
+      await jokerChoice.getByRole('button').first().click()
+      continue
+    }
+
+    const nextRound = page.getByRole('button', { name: /^Deal round/ })
+    if (await nextRound.count()) {
+      await nextRound.click()
+      continue
+    }
+
+    const continueButton = page.getByRole('button', { name: /^Continue/ })
+    if (await continueButton.count()) {
+      sawVirusMovement ||= (await page.locator('.virus-events li').count()) > 0
+      await continueButton.click()
+      continue
+    }
+
+    const legalCard = page.locator('button[aria-label^="Play "]:not([disabled])').first()
+    if (await legalCard.count()) {
+      await legalCard.click()
+      continue
+    }
+
+    await page.clock.runFor(1_000)
+  }
+
+  const playAgain = page.getByRole('button', { name: 'Play again' })
+  await expect(playAgain).toBeVisible()
+  expect(sawJokerChoice).toBe(true)
+  expect(sawVirusMovement).toBe(true)
+  await expect(page.getByRole('region', { name: 'Game score' })).toBeVisible()
+
+  const gameLog = page.getByRole('button', { name: 'Game log' })
+  await expect(gameLog).toHaveAttribute('aria-expanded', 'true')
+  await gameLog.click()
+  await expect(gameLog).toHaveAttribute('aria-expanded', 'false')
+  await gameLog.click()
+  await expect(gameLog).toHaveAttribute('aria-expanded', 'true')
+
+  const rules = page.locator('details.rules-section')
+  await rules.locator('summary').click()
+  await expect(rules).toHaveAttribute('open', '')
+
+  await page.setViewportSize({ width: 375, height: 812 })
+  await expectNoPageOverflow(page)
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  })
+  await expectKeyboardFocus(page, '.endgame-content--final > .primary-button')
+
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('region', { name: 'Ready to play?' })).toBeVisible()
+})
+
+test('optional Destroy mode removes an opponent play before resolution', async ({ page }) => {
+  await page.clock.install()
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.addInitScript(() => {
+    let value = 3
+    Math.random = () => {
+      value += 0x6d2b79f5
+      let next = value
+      next = Math.imul(next ^ (next >>> 15), next | 1)
+      next ^= next + Math.imul(next ^ (next >>> 7), next | 61)
+      return ((next ^ (next >>> 14)) >>> 0) / 4294967296
+    }
+  })
+  await page.goto('/')
+  await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Victorian' }).click()
+  await page.getByRole('group', { name: 'Destroy card mode' }).getByRole('button', { name: 'On' }).click()
+  await expect(page.getByRole('group', { name: 'Destroy card mode' }).getByRole('button', { name: 'On' }))
+    .toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Deal the cards' }).click()
+  await page.clock.runFor(1)
+
+  const destroyCard = page.getByRole('button', { name: 'Play Destroy card' })
+  await expect(destroyCard).toBeEnabled()
+  await destroyCard.click()
+  await page.clock.runFor(10_000)
+
+  const choice = page.getByRole('region', { name: 'Destroy card choice' })
+  await expect(choice).toBeVisible()
+  const target = choice.getByRole('button').first()
+  await expect(target).toHaveAttribute('aria-label', /^Destroy (Ada|Bram|Cleo)'s/)
+  await target.click()
+  await expect(page.locator('.trick-play.is-destroyed')).toHaveCount(1)
+  await expectNoPageOverflow(page)
+})
