@@ -1,0 +1,36 @@
+{
+  "format": "reset-project-kanban",
+  "version": 1,
+  "workspace": "/Users/taylor/Projects/reset-protocol",
+  "tasks": [
+    {
+      "id": "task-rules-polish",
+      "title": "Polish rule explanations",
+      "description": "Review rules.md and align the in-app copy.",
+      "status": "ready",
+      "createdAt": "2026-12-21T18:11:59.867Z",
+      "updatedAt": "2026-12-21T18:18:14.688Z"
+    },
+    {
+      "id": "task-engine-tests",
+      "title": "Expand engine edge cases",
+      "description": "Add coverage for trick resolution and Virus movement.",
+      "status": "in-progress",
+      "createdAt": "2026-12-21T18:11:59.869Z"
+    },
+    {
+      "id": "task-mobile-review",
+      "title": "Review mobile layout",
+      "description": "Verify the Victorian specimen layout at small widths.",
+      "status": "ready",
+      "createdAt": "2026-12-21T18:11:59.869Z"
+    },
+    {
+      "id": "task-b60bdfef-83e1-4cfb-b5f4-d7b9ba1ae43a",
+      "title": "Validate the canvas board",
+      "description": "Confirm task creation, movement, deletion, and persisted state.",
+      "status": "backlog",
+      "createdAt": "2026-12-21T18:12:11.566Z"
+    }
+  ]
+}

@@ -10,6 +10,7 @@ import type {
   PlayCard,
   TrickOutcome,
   TrickPlay,
+  VerboseLogEntry,
   VirusCard,
   VirusMovementMode,
   VirusEvent,
@@ -36,6 +37,22 @@ function addLog(
       trick,
       kind,
       text,
+    })),
+  ]
+}
+
+function addVerboseLog(
+  state: GameState,
+  messages: string[],
+  trick = state.tricksPlayedThisRound + 1,
+): VerboseLogEntry[] {
+  return [
+    ...state.verboseLog,
+    ...messages.map((message, index) => ({
+      id: state.verboseLog.length + index,
+      round: state.roundNumber,
+      trick,
+      message,
     })),
   ]
 }
@@ -192,6 +209,12 @@ export function createNewGame(
     lastTrick: [],
     winnerIds: [],
     log: [{ id: 0, round: 1, trick: 0, kind: 'round', text: 'Round 1 begins.' }],
+    verboseLog: [{
+      id: 0,
+      round: 1,
+      trick: 0,
+      message: `Game started: players=${players.map((player) => player.name).join(', ')}; Virus movement=${options.virusMovementMode ?? 'all'}; Destroy mode=${destroyCardMode ? 'on' : 'off'}.`,
+    }],
   }
 }
 
@@ -303,7 +326,7 @@ export function playCard(state: GameState, cardId: string): GameState {
     trickStartVirusIds: state.trickStartVirusIds,
     trickStartVirusCounts: state.trickStartVirusCounts,
   }
-  const nextState: GameState = {
+  const playedState: GameState = {
     ...state,
     hands: { ...state.hands, [state.currentPlayerId]: nextHand },
     jokerSideLockedByPlayer: { ...state.jokerSideLockedByPlayer, [state.currentPlayerId]: true },
@@ -314,6 +337,12 @@ export function playCard(state: GameState, cardId: string): GameState {
       }.`,
     ]),
     ...trickStart,
+  }
+  const nextState: GameState = {
+    ...playedState,
+    verboseLog: addVerboseLog(playedState, [
+      `Play: ${playerName(playedState, playedState.currentPlayerId)} selected ${card.kind === 'number' ? `number ${card.value}` : card.kind} (${card.id}).`,
+    ]),
   }
 
   if (nextState.trick.length < PLAYER_COUNT) {
@@ -367,6 +396,9 @@ export function chooseDestroyTarget(state: GameState, targetCardId: string): Gam
     ),
     log: addLog(state, 'play', [
       `${playerName(state, destroyPlay.playerId)} destroyed ${playerName(state, target.playerId)}’s ${targetName} before resolution.`,
+    ]),
+    verboseLog: addVerboseLog(state, [
+      `Destroy: ${playerName(state, destroyPlay.playerId)} removed ${playerName(state, target.playerId)}'s ${targetName} (${target.card.id}) before trick resolution.`,
     ]),
   })
 }
@@ -427,6 +459,9 @@ export function chooseJokerCopy(state: GameState, value: number): GameState {
   const jokerLog = addLog(state, 'play', [
     `${playerName(state, jokerPlayer?.playerId ?? state.currentPlayerId)}'s Joker copies ${value}.`,
   ])
+  const verboseLog = addVerboseLog(state, [
+    `Joker: ${playerName(state, jokerPlayer?.playerId ?? state.currentPlayerId)} copied value ${value} (${jokerPlayId}).`,
+  ])
 
   if (nextChooserIndex < state.pendingJokerPlayIds.length) {
     const nextJokerPlay = trick.find(
@@ -436,6 +471,7 @@ export function chooseJokerCopy(state: GameState, value: number): GameState {
       ...state,
       trick,
       log: jokerLog,
+      verboseLog,
       jokerChooserIndex: nextChooserIndex,
       currentPlayerId: nextJokerPlay?.playerId ?? state.currentPlayerId,
       phase: 'joker-handoff',
@@ -446,6 +482,7 @@ export function chooseJokerCopy(state: GameState, value: number): GameState {
     ...state,
     trick,
     log: jokerLog,
+    verboseLog,
     jokerChooserIndex: nextChooserIndex,
   })
 }
@@ -634,16 +671,17 @@ function resolveCompletedTrick(state: GameState): GameState {
     lowestPlayerId = lowest.play.playerId
   }
 
+  let spreadValues: number[] = []
+  let steps: number | null = null
   if (!fullyCanceled && winnerId !== null && highestValue !== null && lowestValue !== null) {
-    const spreadValues = validPlays.length === 1
-      ? [0, validPlays[0].value]
-      : [
-          ...validPlays.map(({ value }) => value),
-          ...[...groups.entries()]
-            .filter(([, group]) => group.length === 3)
-            .map(([value]) => value),
-        ]
-    const steps = Math.max(...spreadValues) - Math.min(...spreadValues)
+    spreadValues = [
+      ...(validPlays.length === 1 ? [0] : []),
+      ...validPlays.map(({ value }) => value),
+      ...[...groups.entries()]
+        .filter(([, group]) => group.length === 3)
+        .map(([value]) => value),
+    ]
+    steps = Math.max(...spreadValues) - Math.min(...spreadValues)
     for (const movement of moveVirusesLeft(hands, winnerId, steps, state.virusMovementMode)) {
       virusEvents.push({ type: 'move', playerId: winnerId, steps, ...movement })
     }
@@ -754,6 +792,14 @@ function resolveCompletedTrick(state: GameState): GameState {
     lastOutcome: outcome,
     lastTrick,
     log,
+    verboseLog: addVerboseLog(state, [
+      `Resolve round ${state.roundNumber}, trick ${trickNumber}: movement=${state.virusMovementMode}; trick-start Active Viruses=${JSON.stringify(state.trickStartVirusIds)}.`,
+      `Plays: ${state.trick.map((play) => `${playerName(state, play.playerId)}=${getPlayValue(play) ?? (play.destroyed ? 'destroyed' : 'no value')}`).join(', ')}.`,
+      `Value groups: ${JSON.stringify([...groups.entries()].map(([value, plays]) => ({ value, players: plays.map((play) => playerName(state, play.playerId)) })))}; triples=${JSON.stringify([...groups.entries()].filter(([, plays]) => plays.length === 3).map(([value]) => value))}.`,
+      `Resolution: canceled=${fullyCanceled} (duplicate groups=${duplicateGroups.length >= 2}; four of a kind=${fourOfAKind}; no unique values=${validPlays.length === 0}); winner=${winnerId ? playerName(state, winnerId) : 'none'}; high=${highestValue ?? 'none'}; low=${lowestValue ?? 'none'}.`,
+      `Movement: ${fullyCanceled ? 'skipped because the trick was canceled' : `winner=${winnerId ? playerName(state, winnerId) : 'none'}; spread values=${JSON.stringify(spreadValues)}; distance=${steps}; mode=${state.virusMovementMode}`}.`,
+      `Virus events: ${JSON.stringify(virusEvents)}.`,
+    ], trickNumber),
   }
 
   const winnerIds = getWinners(nextState)
@@ -834,6 +880,11 @@ export function startNextRound(state: GameState, random: RandomSource = Math.ran
       { ...state, roundNumber: state.roundNumber + 1 },
       'round',
       [`Round ${state.roundNumber + 1} begins.`],
+      0,
+    ),
+    verboseLog: addVerboseLog(
+      { ...state, roundNumber: state.roundNumber + 1 },
+      [`Round ${state.roundNumber + 1} dealt: trick limit=${dealt.roundTrickLimit}; Virus movement=${state.virusMovementMode}; Destroy mode=${state.destroyCardMode ? 'on' : 'off'}.`],
       0,
     ),
   }

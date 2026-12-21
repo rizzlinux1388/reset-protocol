@@ -424,6 +424,9 @@
 }
 
 [data-theme='dossier'] .game-log-toggle,
+[data-theme='dossier'] .verbose-log,
+[data-theme='dossier'] .verbose-log-header h2,
+[data-theme='dossier'] .verbose-log-body code,
 [data-theme='dossier'] .game-log-group h3,
 [data-theme='dossier'] .game-log-group li {
   color: var(--ink);
@@ -1626,6 +1629,27 @@
   background: var(--paper-light);
 }
 
+[data-theme='victorian'] .game-layout--victorian .verbose-log {
+  position: relative;
+  width: 100%;
+  max-height: min(48vh, 420px);
+  border-color: var(--brass);
+  border-radius: 5px;
+  background: var(--paper-light);
+  color: var(--ink);
+}
+
+[data-theme='victorian'] .game-layout--victorian .verbose-log-header {
+  border-color: rgba(128, 96, 57, 0.42);
+  background: linear-gradient(180deg, #f8efd9, #e6d5b2);
+}
+
+[data-theme='victorian'] .game-layout--victorian .verbose-log-header h2,
+[data-theme='victorian'] .game-layout--victorian .verbose-log-body li > span {
+  color: var(--forest);
+  font-family: var(--serif);
+}
+
 [data-theme='victorian'] .game-layout--victorian .game-log.is-collapsed {
   width: 100%;
 }
@@ -1784,6 +1808,7 @@
 [data-theme='victorian'] .game-layout--victorian .specimen-index,
 [data-theme='victorian'] .game-layout--victorian .victorian-live-score,
 [data-theme='victorian'] .game-layout--victorian .game-log,
+[data-theme='victorian'] .game-layout--victorian .verbose-log,
 [data-theme='victorian'] .game-layout--victorian .hand-section {
   position: relative;
   border-color: #9c7545;
@@ -1799,6 +1824,7 @@
 [data-theme='victorian'] .game-layout--victorian .specimen-index::after,
 [data-theme='victorian'] .game-layout--victorian .victorian-live-score::after,
 [data-theme='victorian'] .game-layout--victorian .game-log::after,
+[data-theme='victorian'] .game-layout--victorian .verbose-log::after,
 [data-theme='victorian'] .game-layout--victorian .hand-section::after {
   position: absolute;
   z-index: 2;

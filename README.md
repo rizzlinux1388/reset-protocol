@@ -38,6 +38,7 @@ To run it against an already-running production preview, set `PLAYWRIGHT_BASE_UR
 - Optionally turn on Destroy mode; it replaces one 0 with a card that removes an opponent's play from a trick.
 - Choose your Joker's left/right hand position before your first play of the round; in Destroy mode, that position also applies to the Destroy card.
 - Select a legal play card on your turn; bots play automatically. A Joker player chooses its copied value after all four cards are played, and Destroy mode adds a target choice before Joker resolution.
+- The in-game **Diagnostics** toggle shows a detailed play and trick-resolution trace during play, between rounds, or after the game. It is separate from the regular game log.
 - After the round, all play cards are returned and shuffled; Virus cards and trick-win totals carry over.
 
 ## Publishing to itch.io

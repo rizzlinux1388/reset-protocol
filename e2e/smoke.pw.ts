@@ -58,6 +58,8 @@ for (const theme of themes) {
       await legalCard.click()
       const logName = theme.id === 'victorian' ? 'Experiment Log' : 'Game log'
       await expect(page.getByRole('complementary', { name: logName })).toContainText('You played')
+      await page.getByRole('button', { name: 'Advanced diagnostics off' }).click()
+      await expect(page.getByRole('region', { name: 'Advanced diagnostics' })).toContainText('Play: You selected')
       await expectNoPageOverflow(page)
     })
   }
@@ -96,6 +98,9 @@ test('plays through Joker choice, Virus movement, and final-screen actions', asy
 
     const nextRound = page.getByRole('button', { name: /^Deal round/ })
     if (await nextRound.count()) {
+      await page.getByRole('button', { name: 'Advanced diagnostics off' }).click()
+      await expect(page.getByRole('region', { name: 'Advanced diagnostics' })).toContainText('Resolve round')
+      await page.getByRole('button', { name: 'Advanced diagnostics on' }).click()
       await nextRound.click()
       continue
     }
@@ -128,6 +133,9 @@ test('plays through Joker choice, Virus movement, and final-screen actions', asy
   await expect(gameLog).toHaveAttribute('aria-expanded', 'false')
   await gameLog.click()
   await expect(gameLog).toHaveAttribute('aria-expanded', 'true')
+
+  await page.getByRole('button', { name: 'Advanced diagnostics off' }).click()
+  await expect(page.getByRole('region', { name: 'Advanced diagnostics' })).toContainText('Virus events:')
 
   const rules = page.locator('details.rules-section')
   await rules.locator('summary').click()

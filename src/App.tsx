@@ -22,6 +22,7 @@ import type {
   TrickOutcome,
   VirusCard,
   VirusMovementMode,
+  VerboseLogEntry,
 } from './game/types'
 import { formatVirusEvent, virusEventLogKind } from './game/virus-log'
 import { RulesSection } from './RulesSection'
@@ -191,6 +192,7 @@ function App() {
   const [game, setGame] = useState<GameState | null>(null)
   const [seenTrick, setSeenTrick] = useState(0)
   const [logOpen, setLogOpen] = useState(true)
+  const [verboseLogOpen, setVerboseLogOpen] = useState(false)
   const [theme, setTheme] = useState<ThemeId>(loadTheme)
   const [specimenAssignments, setSpecimenAssignments] = useState<Record<string, SpecimenForm>>({})
 
@@ -294,8 +296,12 @@ function App() {
     return (
       <RoundCompleteScreen
         game={game}
+        logOpen={logOpen}
+        verboseLogOpen={verboseLogOpen}
         onEditPlayers={() => setGame(null)}
         onNextRound={() => setGame(startNextRound(game))}
+        onToggleLog={() => setLogOpen((open) => !open)}
+        onToggleVerboseLog={() => setVerboseLogOpen((open) => !open)}
       />
     )
   }
@@ -305,8 +311,10 @@ function App() {
       <GameOverScreen
         game={game}
         logOpen={logOpen}
+        verboseLogOpen={verboseLogOpen}
         onNewGame={() => setGame(null)}
         onToggleLog={() => setLogOpen((open) => !open)}
+        onToggleVerboseLog={() => setVerboseLogOpen((open) => !open)}
       />
     )
   }
@@ -329,7 +337,9 @@ function App() {
       pendingOutcome={pendingOutcome}
       legalCardIds={legalCardIds}
       logOpen={logOpen}
+      verboseLogOpen={verboseLogOpen}
       onToggleLog={() => setLogOpen((open) => !open)}
+      onToggleVerboseLog={() => setVerboseLogOpen((open) => !open)}
       onEditPlayers={() => setGame(null)}
       onPlayCard={(cardId) => setGame(playCard(game, cardId))}
       onSetJokerSide={(side) => setGame(setJokerSide(game, side))}
@@ -542,7 +552,9 @@ interface GameScreenProps {
   onChooseDestroy: (cardId: string) => void
   legalCardIds: Set<string>
   logOpen: boolean
+  verboseLogOpen: boolean
   onToggleLog: () => void
+  onToggleVerboseLog: () => void
   onEditPlayers: () => void
   onPlayCard: (cardId: string) => void
   onSetJokerSide: (side: 'left' | 'right') => void
@@ -562,7 +574,9 @@ function GameScreen({
   onChooseDestroy,
   legalCardIds,
   logOpen,
+  verboseLogOpen,
   onToggleLog,
+  onToggleVerboseLog,
   onEditPlayers,
   onPlayCard,
   onSetJokerSide,
@@ -581,11 +595,17 @@ function GameScreen({
 
   return (
     <main className={`game-shell${isDealing ? ' game-shell--dealing' : ''}${pendingOutcome ? ' game-shell--resolving' : ''}`}>
-      <GameHeader players={game.players.length} onEditPlayers={onEditPlayers} />
+      <GameHeader
+        players={game.players.length}
+        onEditPlayers={onEditPlayers}
+        onToggleVerboseLog={onToggleVerboseLog}
+        verboseLogOpen={verboseLogOpen}
+      />
       <GameLayout
         game={game}
         isVictorian={theme === 'victorian'}
         logOpen={logOpen}
+        verboseLogOpen={verboseLogOpen}
         onToggleLog={onToggleLog}
         specimenAssignments={specimenAssignments}
       >
@@ -767,6 +787,7 @@ interface GameLayoutProps {
   game: GameState
   isVictorian?: boolean
   logOpen: boolean
+  verboseLogOpen: boolean
   onToggleLog: () => void
   specimenAssignments?: SpecimenAssignments
   children: ReactNode
@@ -776,6 +797,7 @@ function GameLayout({
   game,
   isVictorian = false,
   logOpen,
+  verboseLogOpen,
   onToggleLog,
   specimenAssignments = {},
   children,
@@ -787,13 +809,17 @@ function GameLayout({
       {isVictorian ? (
         <div className="game-right-rail">
           <GameLog log={game.log} open={logOpen} onToggle={onToggleLog} label="Experiment Log" />
+          {verboseLogOpen && <VerboseLog log={game.verboseLog} />}
           <section className="victorian-live-score" aria-labelledby="victorian-scoreboard-heading">
             <h2 id="victorian-scoreboard-heading">Scoreboard</h2>
             <GameScoreboard game={game} />
           </section>
         </div>
       ) : (
-        <GameLog log={game.log} open={logOpen} onToggle={onToggleLog} />
+        <div className="game-log-rail">
+          <GameLog log={game.log} open={logOpen} onToggle={onToggleLog} />
+          {verboseLogOpen && <VerboseLog log={game.verboseLog} />}
+        </div>
       )}
     </div>
   )
@@ -927,12 +953,44 @@ function GameLog({
   )
 }
 
+function VerboseLog({ log }: { log: VerboseLogEntry[] }) {
+  return (
+    <section className="verbose-log" aria-label="Advanced diagnostics">
+      <header className="verbose-log-header">
+        <h2>Advanced diagnostics</h2>
+        <span>{log.length} entries</span>
+      </header>
+      <div className="verbose-log-body" role="log" aria-live="off">
+        {log.length === 0 ? (
+          <p>No diagnostic entries yet.</p>
+        ) : (
+          <ol>
+            {log.map((entry) => (
+              <li key={entry.id}>
+                <span>R{entry.round} · T{entry.trick}</span>
+                <code>{entry.message}</code>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </section>
+  )
+}
+
 interface GameHeaderProps {
   players: number
   onEditPlayers: () => void
+  onToggleVerboseLog: () => void
+  verboseLogOpen: boolean
 }
 
-function GameHeader({ players, onEditPlayers }: GameHeaderProps) {
+function GameHeader({
+  players,
+  onEditPlayers,
+  onToggleVerboseLog,
+  verboseLogOpen,
+}: GameHeaderProps) {
   return (
     <header className="game-header">
       <a className="brand" href="#" aria-label="R.E.S.E.T. Protocol home">
@@ -946,9 +1004,21 @@ function GameHeader({ players, onEditPlayers }: GameHeaderProps) {
         <span className="table-live-dot" />
         VS BOTS <span className="header-divider">/</span> {players} PLAYERS
       </div>
-      <button className="text-button" onClick={onEditPlayers} type="button">
-        <span aria-hidden="true">←</span> Exit game
-      </button>
+      <div className="game-header-actions">
+        <button
+          aria-expanded={verboseLogOpen}
+          aria-label={`Advanced diagnostics ${verboseLogOpen ? 'on' : 'off'}`}
+          aria-pressed={verboseLogOpen}
+          className="text-button verbose-log-toggle"
+          onClick={onToggleVerboseLog}
+          type="button"
+        >
+          Diagnostics {verboseLogOpen ? 'on' : 'off'}
+        </button>
+        <button className="text-button" onClick={onEditPlayers} type="button">
+          <span aria-hidden="true">←</span> Exit game
+        </button>
+      </div>
     </header>
   )
 }
@@ -1483,29 +1553,49 @@ function TrickResultPanel({
 
 function RoundCompleteScreen({
   game,
+  logOpen,
+  verboseLogOpen,
   onNextRound,
   onEditPlayers,
+  onToggleLog,
+  onToggleVerboseLog,
 }: {
   game: GameState
+  logOpen: boolean
+  verboseLogOpen: boolean
   onNextRound: () => void
   onEditPlayers: () => void
+  onToggleLog: () => void
+  onToggleVerboseLog: () => void
 }) {
   return (
     <main className="game-shell">
-      <GameHeader players={game.players.length} onEditPlayers={onEditPlayers} />
-      <div className="endgame-content endgame-content--round">
-        <div className="eyebrow"><span className="eyebrow-dot" /> ROUND {game.roundNumber} COMPLETE</div>
-        <h1>Shuffle up.</h1>
-        <p className="setup-intro">
-          All play cards return to the deck. Virus cards stay with their owners.
-        </p>
-        {game.lastOutcome && <TrickResult game={game} />}
-        <GameScoreboard game={game} />
-        <button className="primary-button" onClick={onNextRound} type="button">
-          Deal round {game.roundNumber + 1}<span aria-hidden="true">→</span>
-        </button>
-        <RulesSection destroyCardMode={game.destroyCardMode} virusMovementMode={game.virusMovementMode} />
-      </div>
+      <GameHeader
+        players={game.players.length}
+        onEditPlayers={onEditPlayers}
+        onToggleVerboseLog={onToggleVerboseLog}
+        verboseLogOpen={verboseLogOpen}
+      />
+      <GameLayout
+        game={game}
+        logOpen={logOpen}
+        verboseLogOpen={verboseLogOpen}
+        onToggleLog={onToggleLog}
+      >
+        <div className="endgame-content endgame-content--round">
+          <div className="eyebrow"><span className="eyebrow-dot" /> ROUND {game.roundNumber} COMPLETE</div>
+          <h1>Shuffle up.</h1>
+          <p className="setup-intro">
+            All play cards return to the deck. Virus cards stay with their owners.
+          </p>
+          {game.lastOutcome && <TrickResult game={game} />}
+          <GameScoreboard game={game} />
+          <button className="primary-button" onClick={onNextRound} type="button">
+            Deal round {game.roundNumber + 1}<span aria-hidden="true">→</span>
+          </button>
+          <RulesSection destroyCardMode={game.destroyCardMode} virusMovementMode={game.virusMovementMode} />
+        </div>
+      </GameLayout>
     </main>
   )
 }
@@ -1513,19 +1603,33 @@ function RoundCompleteScreen({
 function GameOverScreen({
   game,
   logOpen,
+  verboseLogOpen,
   onNewGame,
   onToggleLog,
+  onToggleVerboseLog,
 }: {
   game: GameState
   logOpen: boolean
+  verboseLogOpen: boolean
   onNewGame: () => void
   onToggleLog: () => void
+  onToggleVerboseLog: () => void
 }) {
   const winners = game.winnerIds.map((id) => findPlayer(game.players, id))
   return (
     <main className="game-shell">
-      <GameHeader players={game.players.length} onEditPlayers={onNewGame} />
-      <GameLayout game={game} logOpen={logOpen} onToggleLog={onToggleLog}>
+      <GameHeader
+        players={game.players.length}
+        onEditPlayers={onNewGame}
+        onToggleVerboseLog={onToggleVerboseLog}
+        verboseLogOpen={verboseLogOpen}
+      />
+      <GameLayout
+        game={game}
+        logOpen={logOpen}
+        verboseLogOpen={verboseLogOpen}
+        onToggleLog={onToggleLog}
+      >
         <div className="endgame-content endgame-content--final">
           <div className="eyebrow"><span className="eyebrow-dot" /> GAME OVER</div>
           <h1>{winners.length === 1 ? `${winners[0].name} wins.` : 'A shared victory.'}</h1>

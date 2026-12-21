@@ -327,6 +327,19 @@ describe('trick resolution', () => {
     expect(state.hands.p4.find((item) => item.kind === 'virus')).toMatchObject({ active: false })
   })
 
+  it('records detailed resolution diagnostics separately from the game log', () => {
+    const state = playFourCards(stateWithCards([4, 4, 4, 7]))
+    const diagnostics = state.verboseLog.map((entry) => entry.message).join('\n')
+
+    expect(diagnostics).toContain('Value groups:')
+    expect(diagnostics).toContain('triples=[4]')
+    expect(diagnostics).toContain('winner=Player 4')
+    expect(diagnostics).toContain('spread values=[0,7,4]; distance=7')
+    expect(diagnostics).toContain('Virus events:')
+    expect(state.log.some((entry) => entry.kind === 'result')).toBe(true)
+    expect(state.log.some((entry) => entry.text.includes('Virus events'))).toBe(false)
+  })
+
   it('records canceled players, virus events and log lines for the trick', () => {
     const state = playFourCards(stateWithCards([4, 4, 4, 7]))
 
@@ -434,6 +447,36 @@ describe('trick resolution', () => {
       text: expect.stringContaining('third matching 7'),
     }))
     expect(state.log.some((entry) => entry.kind === 'virus-move' && entry.text.includes('Player 3'))).toBe(false)
+  })
+
+  it('counts the triple value in movement spread when only one valid play remains', () => {
+    let state = stateWithCards([7, 7, 2, 'joker'])
+    const p3Card = state.hands.p3.find((item): item is PlayCard => item.kind !== 'virus')
+    const p3Virus = state.hands.p3.find((item): item is VirusCard => item.kind === 'virus')
+    const extraCards = state.drawPile.slice(0, 2)
+    if (!p3Card || !p3Virus || extraCards.length !== 2) {
+      throw new Error('Expected Player 3 to have a card and Virus, plus extra cards.')
+    }
+    state = {
+      ...state,
+      drawPile: state.drawPile.slice(2),
+      hands: {
+        ...state.hands,
+        p3: [p3Card, ...extraCards, p3Virus],
+      },
+    }
+    state = playFourCards(state)
+    state = revealJokerChoice(state)
+    state = chooseJokerCopy(state, 7)
+
+    expect(state.lastOutcome?.virusEvents).toContainEqual(expect.objectContaining({
+      type: 'move',
+      playerId: 'p3',
+      steps: 7,
+      fromIndex: 2,
+      toIndex: 0,
+      activated: true,
+    }))
   })
 
   it('transfers one Active Virus per owner to the lowest valid player', () => {

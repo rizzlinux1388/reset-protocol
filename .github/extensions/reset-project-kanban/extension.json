@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "initialization": "module",
+  "canvases": [
+    {
+      "id": "reset-project-kanban",
+      "displayName": "R.E.S.E.T. Project Kanban",
+      "description": "Tracks project tasks in a Victorian-themed workspace kanban board.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string",
+            "description": "Absolute workspace path used for board state."
+          }
+        }
+      },
+      "actions": [
+        {
+          "name": "add_task",
+          "description": "Add a task to the board.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "description": { "type": "string", "maxLength": 2000 },
+              "status": {
+                "type": "string",
+                "enum": ["backlog", "ready", "in-progress", "done"]
+              }
+            },
+            "required": ["title"]
+          }
+        },
+        {
+          "name": "move_task",
+          "description": "Move a task to another column.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "taskId": { "type": "string", "minLength": 1 },
+              "status": {
+                "type": "string",
+                "enum": ["backlog", "ready", "in-progress", "done"]
+              }
+            },
+            "required": ["taskId", "status"]
+          }
+        },
+        {
+          "name": "edit_task",
+          "description": "Edit a task title, description, or status.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "taskId": { "type": "string", "minLength": 1 },
+              "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "description": { "type": "string", "maxLength": 2000 },
+              "status": {
+                "type": "string",
+                "enum": ["backlog", "ready", "in-progress", "done"]
+              }
+            },
+            "required": ["taskId"]
+          }
+        },
+        {
+          "name": "delete_task",
+          "description": "Delete a task from the board.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "taskId": { "type": "string", "minLength": 1 }
+            },
+            "required": ["taskId"]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -78,6 +78,13 @@ export interface LogEntry {
   text: string
 }
 
+export interface VerboseLogEntry {
+  id: number
+  round: number
+  trick: number
+  message: string
+}
+
 export type GamePhase =
   | 'handoff'
   | 'playing'
@@ -114,4 +121,5 @@ export interface GameState {
   lastTrick: TrickPlay[]
   winnerIds: PlayerId[]
   log: LogEntry[]
+  verboseLog: VerboseLogEntry[]
 }
