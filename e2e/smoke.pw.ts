@@ -63,6 +63,98 @@ for (const theme of themes) {
   }
 }
 
+test('gamepad directions move focus and select activates the focused control', async ({ page }) => {
+  await page.addInitScript(() => {
+    const pad = {
+      id: 'Mock gamepad',
+      index: 0,
+      connected: true,
+      mapping: 'standard',
+      timestamp: 0,
+      axes: [0, 0],
+      buttons: Array.from({ length: 16 }, () => ({ pressed: false, touched: false, value: 0 })),
+      hapticActuators: [],
+      vibrationActuator: null,
+    }
+    Object.defineProperty(window, 'testGamepad', { value: pad })
+    Object.defineProperty(navigator, 'getGamepads', {
+      configurable: true,
+      value: () => [pad],
+    })
+  })
+  await page.goto('/')
+
+  const theme = page.getByRole('group', { name: 'Theme' })
+  const victorian = theme.getByRole('button', { name: 'Victorian' })
+  const dossier = theme.getByRole('button', { name: 'Dossier' })
+  await victorian.focus()
+
+  await page.evaluate(() => {
+    const pad = (window as Window & {
+      testGamepad: { buttons: Array<{ pressed: boolean }> }
+    }).testGamepad
+    pad.buttons[15].pressed = true
+  })
+  await expect(dossier).toBeFocused()
+  await page.evaluate(() => {
+    const pad = (window as Window & {
+      testGamepad: { buttons: Array<{ pressed: boolean }> }
+    }).testGamepad
+    pad.buttons[15].pressed = false
+  })
+  await expect(dossier).toHaveCSS('outline-width', '3px')
+
+  await page.evaluate(() => {
+    const pad = (window as Window & {
+      testGamepad: { buttons: Array<{ pressed: boolean }>; axes: number[] }
+    }).testGamepad
+    pad.buttons[15].pressed = false
+    pad.axes[0] = -0.8
+  })
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+  await page.evaluate(() => {
+    const pad = (window as Window & { testGamepad: { axes: number[] } }).testGamepad
+    pad.axes[0] = 0
+  })
+  await expect(victorian).toBeFocused()
+
+  await page.evaluate(() => {
+    const pad = (window as Window & {
+      testGamepad: { buttons: Array<{ pressed: boolean }>; axes: number[] }
+    }).testGamepad
+    pad.axes[0] = 0
+    pad.buttons[0].pressed = true
+  })
+  await expect(victorian).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'victorian')
+  const movementMode = page.getByRole('group', { name: 'Virus movement' })
+  const allEligible = movementMode.getByRole('button', { name: 'All eligible' })
+  await page.evaluate(() => {
+    const pad = (window as Window & {
+      testGamepad: { buttons: Array<{ pressed: boolean }> }
+    }).testGamepad
+    pad.buttons[0].pressed = false
+    pad.buttons[13].pressed = true
+  })
+  await expect(allEligible).toBeFocused()
+  await page.evaluate(() => {
+    const pad = (window as Window & {
+      testGamepad: { buttons: Array<{ pressed: boolean }> }
+    }).testGamepad
+    pad.buttons[13].pressed = false
+    pad.buttons[12].pressed = true
+  })
+  await expect(dossier).toBeFocused()
+  await page.evaluate(() => {
+    const pad = (window as Window & {
+      testGamepad: { buttons: Array<{ pressed: boolean }> }
+    }).testGamepad
+    pad.buttons[12].pressed = false
+  })
+  await page.getByRole('button', { name: 'Deal the cards' }).click()
+  await expect(page.locator('.gamepad-connected')).toBeVisible()
+})
+
 test('plays through Joker choice, Virus movement, and final-screen actions', async ({ page }) => {
   test.setTimeout(60_000)
   await page.clock.install()

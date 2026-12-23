@@ -29,6 +29,7 @@ import { SpecimenArtwork } from './SpecimenArtwork'
 import { SPECIMENS, createSpecimenAssignments, specimenFormForId, specimenLabel } from './specimens'
 import type { SpecimenForm } from './specimens'
 import { getBot } from './sim/bots'
+import { useGamepadNavigation } from './useGamepadNavigation'
 import './App.css'
 import './theme.css'
 
@@ -184,6 +185,7 @@ function makePlayers(humanName: string): Player[] {
 }
 
 function App() {
+  const gamepadConnected = useGamepadNavigation()
   const [humanName, setHumanName] = useState('')
   const [difficulty, setDifficulty] = useState<DifficultyId>('normal')
   const [virusMovementMode, setVirusMovementMode] = useState<VirusMovementMode>('all')
@@ -274,6 +276,7 @@ function App() {
       <SetupScreen
         difficulty={difficulty}
         destroyCardMode={destroyCardMode}
+        gamepadConnected={gamepadConnected}
         humanName={humanName}
         virusMovementMode={virusMovementMode}
         onChangeDifficulty={setDifficulty}
@@ -294,6 +297,7 @@ function App() {
     return (
       <RoundCompleteScreen
         game={game}
+        gamepadConnected={gamepadConnected}
         onEditPlayers={() => setGame(null)}
         onNextRound={() => setGame(startNextRound(game))}
       />
@@ -304,6 +308,7 @@ function App() {
     return (
       <GameOverScreen
         game={game}
+        gamepadConnected={gamepadConnected}
         logOpen={logOpen}
         onNewGame={() => setGame(null)}
         onToggleLog={() => setLogOpen((open) => !open)}
@@ -319,6 +324,7 @@ function App() {
   return (
     <GameScreen
       game={game}
+      gamepadConnected={gamepadConnected}
       isMyTurn={isMyTurn}
       theme={theme}
       choosingDestroy={!pendingOutcome && game.phase === 'destroy-choice' && game.currentPlayerId === HUMAN_ID}
@@ -351,6 +357,7 @@ function specimenFormFor(id: string, assignments: SpecimenAssignments): Specimen
 
 interface SetupScreenProps {
   humanName: string
+  gamepadConnected: boolean
   difficulty: DifficultyId
   virusMovementMode: VirusMovementMode
   destroyCardMode: boolean
@@ -365,6 +372,7 @@ interface SetupScreenProps {
 
 function SetupScreen({
   humanName,
+  gamepadConnected,
   difficulty,
   virusMovementMode,
   destroyCardMode,
@@ -378,7 +386,7 @@ function SetupScreen({
 }: SetupScreenProps) {
   return (
     <main className="setup-shell">
-      <Header />
+      <Header gamepadConnected={gamepadConnected} />
       <section className="setup-content">
         <div className="eyebrow"><span className="eyebrow-dot" /> YOU VS THREE BOTS</div>
         <h1>The table<br />is yours.</h1>
@@ -513,7 +521,7 @@ function SetupScreen({
   )
 }
 
-function Header() {
+function Header({ gamepadConnected }: { gamepadConnected: boolean }) {
   return (
     <header className="topbar">
       <a className="brand" href="#" aria-label="R.E.S.E.T. Protocol home">
@@ -523,13 +531,18 @@ function Header() {
         </span>
         <span>R.E.S.E.T. Protocol</span>
       </a>
-      <span className="topbar-note">A table for good company</span>
+      <span className="topbar-note">
+        {gamepadConnected
+          ? 'Controller ready · D-pad or left stick to navigate · A to select'
+          : 'A table for good company'}
+      </span>
     </header>
   )
 }
 
 interface GameScreenProps {
   game: GameState
+  gamepadConnected: boolean
   player: Player
   theme: ThemeId
   specimenAssignments: SpecimenAssignments
@@ -550,6 +563,7 @@ interface GameScreenProps {
 
 function GameScreen({
   game,
+  gamepadConnected,
   player,
   theme,
   specimenAssignments,
@@ -581,7 +595,11 @@ function GameScreen({
 
   return (
     <main className={`game-shell${isDealing ? ' game-shell--dealing' : ''}${pendingOutcome ? ' game-shell--resolving' : ''}`}>
-      <GameHeader players={game.players.length} onEditPlayers={onEditPlayers} />
+      <GameHeader
+        gamepadConnected={gamepadConnected}
+        players={game.players.length}
+        onEditPlayers={onEditPlayers}
+      />
       <GameLayout
         game={game}
         isVictorian={theme === 'victorian'}
@@ -930,9 +948,10 @@ function GameLog({
 interface GameHeaderProps {
   players: number
   onEditPlayers: () => void
+  gamepadConnected: boolean
 }
 
-function GameHeader({ players, onEditPlayers }: GameHeaderProps) {
+function GameHeader({ players, onEditPlayers, gamepadConnected }: GameHeaderProps) {
   return (
     <header className="game-header">
       <a className="brand" href="#" aria-label="R.E.S.E.T. Protocol home">
@@ -945,6 +964,15 @@ function GameHeader({ players, onEditPlayers }: GameHeaderProps) {
       <div className="game-header-center">
         <span className="table-live-dot" />
         VS BOTS <span className="header-divider">/</span> {players} PLAYERS
+        {gamepadConnected && (
+          <span
+            aria-label="Gamepad connected. Use the directional pad or left stick to navigate, and A or Cross to select."
+            className="gamepad-connected"
+            role="status"
+          >
+            CONTROLLER READY · D-PAD / STICK + A
+          </span>
+        )}
       </div>
       <button className="text-button" onClick={onEditPlayers} type="button">
         <span aria-hidden="true">←</span> Exit game
@@ -1483,16 +1511,22 @@ function TrickResultPanel({
 
 function RoundCompleteScreen({
   game,
+  gamepadConnected,
   onNextRound,
   onEditPlayers,
 }: {
   game: GameState
+  gamepadConnected: boolean
   onNextRound: () => void
   onEditPlayers: () => void
 }) {
   return (
     <main className="game-shell">
-      <GameHeader players={game.players.length} onEditPlayers={onEditPlayers} />
+      <GameHeader
+        gamepadConnected={gamepadConnected}
+        players={game.players.length}
+        onEditPlayers={onEditPlayers}
+      />
       <div className="endgame-content endgame-content--round">
         <div className="eyebrow"><span className="eyebrow-dot" /> ROUND {game.roundNumber} COMPLETE</div>
         <h1>Shuffle up.</h1>
@@ -1512,11 +1546,13 @@ function RoundCompleteScreen({
 
 function GameOverScreen({
   game,
+  gamepadConnected,
   logOpen,
   onNewGame,
   onToggleLog,
 }: {
   game: GameState
+  gamepadConnected: boolean
   logOpen: boolean
   onNewGame: () => void
   onToggleLog: () => void
@@ -1524,7 +1560,11 @@ function GameOverScreen({
   const winners = game.winnerIds.map((id) => findPlayer(game.players, id))
   return (
     <main className="game-shell">
-      <GameHeader players={game.players.length} onEditPlayers={onNewGame} />
+      <GameHeader
+        gamepadConnected={gamepadConnected}
+        players={game.players.length}
+        onEditPlayers={onNewGame}
+      />
       <GameLayout game={game} logOpen={logOpen} onToggleLog={onToggleLog}>
         <div className="endgame-content endgame-content--final">
           <div className="eyebrow"><span className="eyebrow-dot" /> GAME OVER</div>
