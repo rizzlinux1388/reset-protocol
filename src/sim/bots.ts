@@ -1,5 +1,5 @@
 import type { RandomSource } from '../game/engine.ts'
-import type { GameState, JokerSide, PlayCard, PlayerId, TrickPlay } from '../game/types.ts'
+import type { GameState, JokerSide, PlayCard, PlayerId, TrickPlay, VirusCard } from '../game/types.ts'
 import { chooseCardForGoal, chooseCardQuietStreak, chooseCardTactical, chooseCopyForGoal, chooseCopyQuietStreak, chooseCopyTactical, DEFAULT_PARAMS } from './strategy.ts'
 import type { Goal, GoalParams } from './strategy.ts'
 
@@ -12,6 +12,7 @@ export interface BotContext {
 export interface Bot {
   name: string
   chooseCard: (context: BotContext, legal: PlayCard[]) => PlayCard
+  chooseVirusAbility: (context: BotContext, targets: VirusCard[]) => { use: boolean; targetVirusId?: string }
   chooseJokerSide: (context: BotContext) => JokerSide
   chooseJokerCopy: (context: BotContext, targets: number[]) => number
   chooseDestroyTarget: (context: BotContext, targets: TrickPlay[]) => TrickPlay
@@ -37,6 +38,14 @@ function virusCount(state: GameState, playerId: PlayerId): number {
 }
 
 const base: Omit<Bot, 'name' | 'chooseCard'> = {
+  chooseVirusAbility: ({ state, random }, targets) => {
+    if (random() >= 0.5) return { use: false }
+    if (state.roundVirusAbility === 'reset-virus' || state.roundVirusAbility === 'expose-virus') {
+      if (targets.length === 0) return { use: false }
+      return { use: true, targetVirusId: pick(targets, random).id }
+    }
+    return { use: true }
+  },
   chooseJokerSide: () => 'right',
   chooseJokerCopy: ({ random }, targets) => pick(targets, random),
   chooseDestroyTarget: (_context, targets) => {

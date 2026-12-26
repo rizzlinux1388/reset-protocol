@@ -1,10 +1,16 @@
 export type PlayerId = string
 export type JokerSide = 'left' | 'right'
 export type VirusMovementMode = 'all' | 'one'
+export type VirusAbilityId =
+  | 'reverse-hierarchy'
+  | 'reset-virus'
+  | 'expose-virus'
+  | 'destroy-own-play'
 
 export interface GameOptions {
   virusMovementMode?: VirusMovementMode
   destroyCardMode?: boolean
+  virusAbilitiesEnabled?: boolean
 }
 
 export interface Player {
@@ -62,6 +68,7 @@ export interface TrickOutcome {
   winnerId: PlayerId | null
   highestValue: number | null
   lowestValue: number | null
+  hierarchyReversed: boolean
   canceled: boolean
   exposedPlayerIds: PlayerId[]
   canceledPlayerIds: PlayerId[]
@@ -74,7 +81,7 @@ export interface LogEntry {
   id: number
   round: number
   trick: number
-  kind: 'play' | 'result' | 'virus-expose' | 'virus-move' | 'virus-transfer' | 'virus-reset' | 'round'
+  kind: 'play' | 'result' | 'virus-expose' | 'virus-move' | 'virus-transfer' | 'virus-reset' | 'ability' | 'round'
   text: string
 }
 
@@ -91,6 +98,8 @@ export interface GameState {
   players: Player[]
   virusMovementMode: VirusMovementMode
   destroyCardMode: boolean
+  virusAbilitiesEnabled: boolean
+  roundVirusAbility: VirusAbilityId | null
   hands: Record<PlayerId, HandItem[]>
   jokerSideByPlayer: Record<PlayerId, JokerSide>
   jokerSideLockedByPlayer: Record<PlayerId, boolean>
@@ -108,6 +117,10 @@ export interface GameState {
   phase: GamePhase
   trickStartVirusIds: Array<{ virusId: string; ownerId: PlayerId }>
   trickStartVirusCounts: Record<PlayerId, number>
+  trickStartCaptured: boolean
+  trickHierarchyReversed: boolean
+  abilityUsedPlayerIds: PlayerId[]
+  pendingAbilityDestroyPlayerId: PlayerId | null
   pendingJokerPlayIds: string[]
   jokerChooserIndex: number
   lastOutcome: TrickOutcome | null

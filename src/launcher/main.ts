@@ -1,10 +1,13 @@
 import {
   chooseDestroyTarget,
   chooseJokerCopy,
+  activateVirusAbility,
+  canUseVirusAbility,
   createNewGame,
   getDestroyTargets,
   getJokerCopyTargets,
   getPlayableCards,
+  getVirusAbilityTargets,
   playCard,
   revealJokerChoice,
   revealTurn,
@@ -74,6 +77,7 @@ const settings: LauncherSettings = {
   difficulty: 'normal',
   movement: 'all',
   destroy: false,
+  virusAbilities: false,
   theme: savedTheme(),
 }
 
@@ -147,6 +151,7 @@ function startGame(): void {
   updateGame(createNewGame(makePlayers(settings.name), Math.random, {
     virusMovementMode: settings.movement,
     destroyCardMode: settings.destroy,
+    virusAbilitiesEnabled: settings.virusAbilities,
   }))
 }
 
@@ -186,6 +191,14 @@ function handleAction(action: string): void {
     settings.destroy = true
   } else if (action === 'destroy:off') {
     settings.destroy = false
+  } else if (action === 'abilities:on') {
+    settings.virusAbilities = true
+  } else if (action === 'abilities:off') {
+    settings.virusAbilities = false
+  } else if (action === 'ability:use' && game?.phase === 'playing') {
+    updateGame(activateVirusAbility(game))
+  } else if (action.startsWith('ability-target:') && game?.phase === 'playing') {
+    updateGame(activateVirusAbility(game, action.slice('ability-target:'.length)))
   } else if (action === 'open-rules') {
     rulesPage = 0
     overlay = 'rules'
@@ -226,6 +239,7 @@ function handleAction(action: string): void {
     settings.difficulty = savedMatch.difficulty
     settings.movement = savedMatch.game.virusMovementMode
     settings.destroy = savedMatch.game.destroyCardMode
+    settings.virusAbilities = savedMatch.game.virusAbilitiesEnabled
     overlay = 'none'
     selectedId = ''
     persistGame()
@@ -432,10 +446,17 @@ function runBotAction(state: GameState): GameState {
     let next = state
     const hasJoker = next.hands[playerId].some((item) => item.kind === 'joker')
     if (hasJoker && !next.jokerSideLockedByPlayer[playerId]) {
-      next = setJokerSide(next, bot.chooseJokerSide(context))
+      const turnContext = { state: next, playerId, random: Math.random }
+      next = setJokerSide(next, bot.chooseJokerSide(turnContext))
     }
+    if (canUseVirusAbility(next, playerId)) {
+      const abilityContext = { state: next, playerId, random: Math.random }
+      const decision = bot.chooseVirusAbility(abilityContext, getVirusAbilityTargets(next))
+      if (decision.use) next = activateVirusAbility(next, decision.targetVirusId)
+    }
+    const turnContext = { state: next, playerId, random: Math.random }
     const legal = getPlayableCards(next, playerId)
-    return playCard(next, bot.chooseCard({ ...context, state: next }, legal).id)
+    return playCard(next, bot.chooseCard({ ...turnContext, state: next }, legal).id)
   }
   if (state.phase === 'destroy-choice') {
     const target = bot.chooseDestroyTarget(context, getDestroyTargets(state))

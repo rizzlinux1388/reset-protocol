@@ -68,9 +68,23 @@ test('canvas launcher renders and starts from gamepad input', async ({ page }) =
   expect(typedNameChecksum).not.toBe(nameScreenChecksum)
   await page.mouse.click(519, 379)
   await expect.poll(() => canvasChecksum(page)).not.toBe(typedNameChecksum)
+  await page.mouse.click(560, 310)
   const configuredChecksum = await canvasChecksum(page)
   expect(configuredChecksum).not.toBe(setupChecksum)
 
+  await page.evaluate(() => {
+    const pad = (window as Window & {
+      launcherTestPad: { buttons: Array<{ pressed: boolean }> }
+    }).launcherTestPad
+    pad.buttons[13].pressed = true
+  })
+  await page.waitForTimeout(100)
+  await page.evaluate(() => {
+    const pad = (window as Window & {
+      launcherTestPad: { buttons: Array<{ pressed: boolean }> }
+    }).launcherTestPad
+    pad.buttons[13].pressed = false
+  })
   await page.evaluate(() => {
     const pad = (window as Window & {
       launcherTestPad: { buttons: Array<{ pressed: boolean }> }
@@ -87,6 +101,9 @@ test('canvas launcher renders and starts from gamepad input', async ({ page }) =
 
   await expect.poll(() => canvasChecksum(page)).not.toBe(configuredChecksum)
   await page.waitForTimeout(400)
+  await expect.poll(() =>
+    page.evaluate(() => JSON.parse(localStorage.getItem('reset-protocol-match-v1') ?? '{}').game?.virusAbilitiesEnabled),
+  ).toBe(true)
   const gameChecksum = await canvasChecksum(page)
   await page.evaluate(() => {
     const pad = (window as Window & {

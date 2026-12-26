@@ -10,10 +10,13 @@ import {
   revealJokerChoice,
   revealTurn,
   chooseJokerCopy,
+  canUseVirusAbility,
+  getVirusAbilityTargets,
   setJokerSide,
   startNextRound,
+  activateVirusAbility,
 } from './engine'
-import type { GameState, HandItem, Player, PlayCard, VirusCard, VirusMovementMode } from './types'
+import type { GameState, HandItem, Player, PlayCard, VirusAbilityId, VirusCard, VirusMovementMode } from './types'
 
 const players: Player[] = [
   { id: 'p1', name: 'Player 1' },
@@ -119,6 +122,37 @@ function virusCounts(state: GameState): Record<string, number> {
   ]))
 }
 
+function stateWithVirusAbility(ability: VirusAbilityId, cards: RequestedCard[] = [0, 1, 2, 3]): GameState {
+  const state = stateWithCards(cards)
+  const p1Virus = state.hands.p1.find((item): item is VirusCard => item.kind === 'virus')
+  if (!p1Virus) throw new Error('Expected Player 1 to have a Virus.')
+  return {
+    ...state,
+    virusAbilitiesEnabled: true,
+    roundVirusAbility: ability,
+    phase: 'playing',
+    currentPlayerId: 'p1',
+    hands: {
+      ...state.hands,
+      p1: state.hands.p1.map((item) =>
+        item.id === p1Virus.id ? { ...p1Virus, active: true } : item,
+      ),
+    },
+  }
+}
+
+function finishCurrentTrick(state: GameState): GameState {
+  let next = state
+  const startingTotal = state.totalTricksPlayed
+  while (next.totalTricksPlayed === startingTotal) {
+    if (next.phase === 'handoff') next = revealTurn(next)
+    const card = getPlayableCards(next, next.currentPlayerId)[0]
+    if (!card) throw new Error('Expected a legal card.')
+    next = playCard(next, card.id)
+  }
+  return next
+}
+
 describe('four-player deck and dealing', () => {
   it('creates the 32-card suitless deck and deals seven cards plus one Dormant Virus each', () => {
     const deck = createNumberDeck()
@@ -138,6 +172,8 @@ describe('four-player deck and dealing', () => {
     expect(state.roundTrickLimit).toBe(7)
     expect(state.virusMovementMode).toBe('all')
     expect(state.destroyCardMode).toBe(false)
+    expect(state.virusAbilitiesEnabled).toBe(false)
+    expect(state.roundVirusAbility).toBeNull()
     for (const player of players) {
       expect(state.hands[player.id]).toHaveLength(8)
       expect(state.hands[player.id].filter((item) => item.kind === 'virus')).toHaveLength(1)
@@ -152,6 +188,17 @@ describe('four-player deck and dealing', () => {
     const state = createNewGame(players, () => 0, { virusMovementMode: 'one' })
 
     expect(state.virusMovementMode).toBe('one')
+  })
+
+  it('selects one shared ability per round only when Virus Abilities mode is enabled', () => {
+    const disabled = createNewGame(players, () => 0)
+    const enabled = createNewGame(players, () => 0, { virusAbilitiesEnabled: true })
+    const nextRound = startNextRound({ ...enabled, phase: 'round-complete' }, () => 0.75)
+
+    expect(disabled.roundVirusAbility).toBeNull()
+    expect(enabled.virusAbilitiesEnabled).toBe(true)
+    expect(enabled.roundVirusAbility).toBe('reverse-hierarchy')
+    expect(nextRound.roundVirusAbility).toBe('destroy-own-play')
   })
 
   it('replaces one zero with a Destroy card when the optional mode is enabled', () => {
@@ -698,6 +745,101 @@ describe('trick resolution', () => {
     expect(virusCounts(state).p4).toBe(0)
     expect(state.winnerIds).toEqual(['p4'])
     expect(state.phase).toBe('game-over')
+  })
+})
+
+describe('Virus abilities', () => {
+  it('spends the leftmost Active Virus in place and allows one use per player per trick', () => {
+    const state = stateWithVirusAbility('reverse-hierarchy')
+    const before = state.hands.p1
+    const activeIndex = before.findIndex((item) => item.kind === 'virus' && item.active)
+    const used = activateVirusAbility(state)
+
+    expect(used.hands.p1.map((item) => item.id)).toEqual(before.map((item) => item.id))
+    expect(used.hands.p1[activeIndex]).toMatchObject({ kind: 'virus', active: false })
+    expect(used.abilityUsedPlayerIds).toEqual(['p1'])
+    expect(canUseVirusAbility(used, 'p1')).toBe(false)
+    expect(() => activateVirusAbility(used)).toThrow('on your turn')
+  })
+
+  it('reverses winner and Virus-transfer hierarchy while keeping numeric spread behavior', () => {
+    let state = stateWithVirusAbility('reverse-hierarchy', [0, 2, 4, 7])
+    const p2Virus = state.hands.p2.find((item): item is VirusCard => item.kind === 'virus')
+    if (!p2Virus) throw new Error('Expected Player 2 to have a Virus.')
+    state = {
+      ...state,
+      hands: {
+        ...state.hands,
+        p2: [
+          { ...p2Virus, active: true },
+          ...state.hands.p2.filter((item) => item.id !== p2Virus.id),
+        ],
+      },
+    }
+    state = activateVirusAbility(state)
+    const firstCard = getPlayableCards(state, 'p1')[0]
+    if (!firstCard) throw new Error('Expected Player 1 to have a card.')
+    state = playCard(state, firstCard.id)
+    state = finishCurrentTrick(state)
+
+    expect(state.lastOutcome).toMatchObject({
+      winnerId: 'p1',
+      highestValue: 0,
+      lowestValue: 7,
+      hierarchyReversed: true,
+    })
+    expect(state.lastOutcome?.virusEvents).toContainEqual(
+      expect.objectContaining({ type: 'transfer', fromId: 'p2', toId: 'p4', virusId: p2Virus.id }),
+    )
+  })
+
+  it('resets an opponent Virus to the right while preserving its status', () => {
+    let state = stateWithVirusAbility('reset-virus')
+    const p2Virus = state.hands.p2.find((item): item is VirusCard => item.kind === 'virus')
+    if (!p2Virus) throw new Error('Expected Player 2 to have a Virus.')
+    state = {
+      ...state,
+      hands: {
+        ...state.hands,
+        p2: [
+          { ...p2Virus, active: true },
+          ...state.hands.p2.filter((item) => item.id !== p2Virus.id),
+        ],
+      },
+    }
+
+    const used = activateVirusAbility(state, p2Virus.id)
+    const resetVirus = used.hands.p2.at(-1)
+
+    expect(resetVirus).toMatchObject({ id: p2Virus.id, kind: 'virus', active: true })
+    expect(used.trickStartVirusIds.some((entry) => entry.virusId === p2Virus.id)).toBe(false)
+  })
+
+  it('exposes a selected Dormant opponent Virus at the far left', () => {
+    const state = stateWithVirusAbility('expose-virus')
+    const p2Virus = state.hands.p2.find((item): item is VirusCard => item.kind === 'virus')
+    if (!p2Virus) throw new Error('Expected Player 2 to have a Virus.')
+
+    expect(getVirusAbilityTargets(state).map((virus) => virus.id)).toContain(p2Virus.id)
+    const used = activateVirusAbility(state, p2Virus.id)
+
+    expect(used.hands.p2[0]).toMatchObject({ id: p2Virus.id, kind: 'virus', active: true })
+    expect(used.trickStartVirusIds.some((entry) => entry.virusId === p2Virus.id)).toBe(false)
+  })
+
+  it('removes the ability user’s own card from all trick resolution', () => {
+    let state = stateWithVirusAbility('destroy-own-play', [3, 3, 3, 7])
+    state = activateVirusAbility(state)
+    const ownCard = getPlayableCards(state, 'p1')[0]
+    if (!ownCard) throw new Error('Expected Player 1 to have a card.')
+    state = playCard(state, ownCard.id)
+    expect(state.trick[0]).toMatchObject({ playerId: 'p1', destroyed: true })
+    state = finishCurrentTrick(state)
+
+    expect(state.lastOutcome).toMatchObject({
+      winnerId: 'p4',
+      exposedPlayerIds: [],
+    })
   })
 })
 

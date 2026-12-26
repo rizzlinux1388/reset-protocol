@@ -63,6 +63,48 @@ for (const theme of themes) {
   }
 }
 
+test('Virus Abilities mode is optional and saves the shared round ability', async ({ page }) => {
+  await page.goto('/')
+  const abilityMode = page.getByRole('group', { name: 'Virus abilities mode' })
+  await expect(abilityMode.getByRole('button', { name: 'Off' })).toHaveAttribute('aria-pressed', 'true')
+  await abilityMode.getByRole('button', { name: 'On' }).click()
+  await page.getByRole('button', { name: 'Deal the cards' }).click()
+
+  const panel = page.getByRole('region', { name: 'Round Virus ability' })
+  await expect(panel).toBeVisible()
+  await expect(panel.getByText('SHARED ROUND ABILITY')).toBeVisible()
+  await expect.poll(() =>
+    page.evaluate(() => {
+      const saved = JSON.parse(localStorage.getItem('reset-protocol-match-v1') ?? '{}')
+      return saved.game?.roundVirusAbility
+    }),
+  ).toMatch(/^(reverse-hierarchy|reset-virus|expose-virus|destroy-own-play)$/)
+
+  await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('reset-protocol-match-v1') ?? '{}')
+    const game = saved.game
+    game.phase = 'playing'
+    game.currentPlayerId = 'player-1'
+    game.roundVirusAbility = 'reverse-hierarchy'
+    game.abilityUsedPlayerIds = []
+    const virus = game.hands['player-1'].find((item: { kind: string }) => item.kind === 'virus')
+    if (!virus) throw new Error('Expected the saved human hand to have a Virus.')
+    virus.active = true
+    localStorage.setItem('reset-protocol-match-v1', JSON.stringify(saved))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: 'Resume match' }).click()
+  const resumedPanel = page.getByRole('region', { name: 'Round Virus ability' })
+  await resumedPanel.getByRole('button', { name: 'Use ability' }).click()
+  await expect(resumedPanel).toContainText('You already used this ability this trick.')
+  await expect.poll(() =>
+    page.evaluate(() => {
+      const saved = JSON.parse(localStorage.getItem('reset-protocol-match-v1') ?? '{}')
+      return saved.game.hands['player-1'].find((item: { kind: string }) => item.kind === 'virus')?.active
+    }),
+  ).toBe(false)
+})
+
 test('gamepad directions move focus and select activates the focused control', async ({ page }) => {
   await page.addInitScript(() => {
     const pad = {
