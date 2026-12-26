@@ -149,3 +149,55 @@ test('canvas launcher renders and starts from gamepad input', async ({ page }) =
   await expect.poll(() => canvasChecksum(page)).not.toBe(boardChecksum)
   expect(pageErrors).toEqual([])
 })
+
+test('launcher offers to resume the autosaved match after reload', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 480 })
+  await page.addInitScript(() => {
+    const pad = {
+      id: 'Mock gamepad',
+      index: 0,
+      connected: true,
+      mapping: 'standard',
+      timestamp: 0,
+      axes: [0, 0],
+      buttons: Array.from({ length: 16 }, () => ({ pressed: false, touched: false, value: 0 })),
+      hapticActuators: [],
+      vibrationActuator: null,
+    }
+    Object.defineProperty(window, 'launcherTestPad', { value: pad })
+    Object.defineProperty(navigator, 'getGamepads', {
+      configurable: true,
+      value: () => [pad],
+    })
+  })
+  await page.goto('/jsg-preview.html')
+  const setupChecksum = await canvasChecksum(page)
+
+  await page.evaluate(() => {
+    (window as Window & { launcherTestPad: { buttons: Array<{ pressed: boolean }> } })
+      .launcherTestPad.buttons[0].pressed = true
+  })
+  await page.waitForTimeout(100)
+  await page.evaluate(() => {
+    (window as Window & { launcherTestPad: { buttons: Array<{ pressed: boolean }> } })
+      .launcherTestPad.buttons[0].pressed = false
+  })
+  await expect.poll(() => canvasChecksum(page)).not.toBe(setupChecksum)
+  await expect.poll(() =>
+    page.evaluate(() => localStorage.getItem('reset-protocol-match-v1')),
+  ).not.toBeNull()
+
+  await page.reload()
+  const resumePromptChecksum = await canvasChecksum(page)
+  expect(resumePromptChecksum).not.toBe(setupChecksum)
+  await page.evaluate(() => {
+    (window as Window & { launcherTestPad: { buttons: Array<{ pressed: boolean }> } })
+      .launcherTestPad.buttons[0].pressed = true
+  })
+  await page.waitForTimeout(100)
+  await page.evaluate(() => {
+    (window as Window & { launcherTestPad: { buttons: Array<{ pressed: boolean }> } })
+      .launcherTestPad.buttons[0].pressed = false
+  })
+  await expect.poll(() => canvasChecksum(page)).not.toBe(resumePromptChecksum)
+})

@@ -155,6 +155,54 @@ test('gamepad directions move focus and select activates the focused control', a
   await expect(page.locator('.gamepad-connected')).toBeVisible()
 })
 
+test('a saved match can be resumed after reloading the browser app', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Deal the cards' }).click()
+  await expect(page.getByRole('region', { name: 'Game table' })).toBeVisible()
+  await expect.poll(() =>
+    page.evaluate(() => localStorage.getItem('reset-protocol-match-v1')),
+  ).not.toBeNull()
+
+  await page.reload()
+  await expect(page.getByText('Match saved')).toBeVisible()
+  await expectNoPageOverflow(page)
+  await page.getByRole('button', { name: 'Resume match' }).click()
+  await expect(page.getByRole('region', { name: 'Game table' })).toBeVisible()
+  await expectNoPageOverflow(page)
+})
+
+test('an invalid saved match is reported and replaced by starting a new game', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('reset-protocol-match-v1', '{')
+  })
+  await page.goto('/')
+  await expect(page.getByRole('status')).toContainText('could not be read')
+
+  await page.getByRole('button', { name: 'Deal the cards' }).click()
+  await expect(page.getByRole('region', { name: 'Game table' })).toBeVisible()
+  await expect.poll(() =>
+    page.evaluate(() => JSON.parse(localStorage.getItem('reset-protocol-match-v1') ?? '{}').version),
+  ).toBe(1)
+})
+
+test('small interface text is enlarged without overflowing on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/')
+  const playerNumberSize = await page.locator('.player-number').first().evaluate((element) =>
+    Number.parseFloat(getComputedStyle(element).fontSize),
+  )
+  expect(playerNumberSize).toBeGreaterThanOrEqual(11)
+
+  await page.getByRole('button', { name: 'Deal the cards' }).click()
+  await expect(page.getByRole('region', { name: 'Game table' })).toBeVisible()
+  const seatStatusSize = await page.locator('.seat-status').first().evaluate((element) =>
+    Number.parseFloat(getComputedStyle(element).fontSize),
+  )
+  expect(seatStatusSize).toBeGreaterThanOrEqual(10)
+  await expectNoPageOverflow(page)
+})
+
 test('plays through Joker choice, Virus movement, and final-screen actions', async ({ page }) => {
   test.setTimeout(60_000)
   await page.clock.install()

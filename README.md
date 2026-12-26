@@ -56,6 +56,8 @@ Copy the project folder to `/userdata/roms/jsgames` on the Knulli device, includ
 
 On the handheld, use the D-pad or left stick to move, A/Cross to select, and B/Circle or Escape to close an open panel. B/Circle does not exit an active game; use the on-screen **EXIT** control to leave. Press Y/Triangle or choose **HANDS** to see each player's hand order; number/special cards stay face down while Virus positions are visible. Press Y/Triangle, B/Circle, or Escape to close the map. The optional player-name editor includes an on-screen keyboard.
 
+Both versions autosave the current match locally. On reopening, choose **Resume** or start a new match; starting a new match replaces the previous save. Browser saves stay in that browser's storage, and launcher saves stay on the device. Confirm launcher persistence by closing and reopening the game on Knulli. Smaller interface labels have been enlarged for readability.
+
 For desktop development of the canvas frontend, run `npm run dev` and open [`/jsg-preview.html`](./jsg-preview.html). This preview page is for testing in a normal browser; jsgamelauncher itself starts the bundle directly.
 
 ## Publishing to itch.io

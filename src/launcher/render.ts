@@ -24,6 +24,8 @@ export interface LauncherView {
   logPage: number
   seenTrick: number
   connected: boolean
+  resumeAvailable: boolean
+  saveNotice: string
 }
 
 export interface LauncherControl {
@@ -143,6 +145,12 @@ function palette(theme: LauncherTheme): Palette {
   return PALETTES[theme]
 }
 
+function readableFontSize(size: number): number {
+  if (size < 12) return size + 2
+  if (size < 18) return size + 1
+  return size
+}
+
 function text(
   ctx: CanvasRenderingContext2D,
   value: string,
@@ -154,7 +162,7 @@ function text(
   align: CanvasTextAlign = 'left',
 ): void {
   ctx.fillStyle = color
-  ctx.font = `${weight} ${size}px sans-serif`
+  ctx.font = `${weight} ${readableFontSize(size)}px sans-serif`
   ctx.textAlign = align
   ctx.textBaseline = 'alphabetic'
   ctx.fillText(value, x, y)
@@ -170,7 +178,9 @@ function wrapText(
   color: string,
   size = 13,
 ): number {
-  ctx.font = `${size}px sans-serif`
+  const fontSize = readableFontSize(size)
+  const rowHeight = Math.max(lineHeight, fontSize + 1)
+  ctx.font = `${fontSize}px sans-serif`
   ctx.fillStyle = color
   const words = value.split(/\s+/)
   let line = ''
@@ -180,14 +190,15 @@ function wrapText(
     if (line && ctx.measureText(candidate).width > width) {
       ctx.fillText(line, x, nextY)
       line = word
-      nextY += lineHeight
+      nextY += rowHeight
     } else {
       line = candidate
     }
   }
+
   if (line) {
     ctx.fillText(line, x, nextY)
-    nextY += lineHeight
+    nextY += rowHeight
   }
   return nextY
 }
@@ -258,7 +269,9 @@ function header(
   text(ctx, 'R.E.S.E.T. PROTOCOL', 42, 24, 13, p.ink, 700)
   text(
     ctx,
-    view.connected ? 'D-PAD / STICK · A SELECT' : 'SOLO VS THREE BOTS',
+    view.saveNotice
+      ? 'SAVE ISSUE · SEE SETUP'
+      : view.connected ? 'D-PAD / STICK · A SELECT' : 'SOLO VS THREE BOTS',
     326,
     23,
     9,
@@ -326,9 +339,25 @@ function setupScreen(
   button(ctx, controls, view, p, 'destroy-on', 'ON', 398, 295, 62, 29, 'destroy:on', view.settings.destroy)
   wrapText(ctx, 'Replaces one 0; remove an opponent play from a trick.', 330, 341, 258, 13, p.muted, 10)
 
-  text(ctx, 'Seven play cards and one Dormant Virus each. You lead.', 40, 384, 10, p.muted)
-  button(ctx, controls, view, p, 'start', 'DEAL THE CARDS  →', 422, 365, 174, 36, 'start')
+  text(
+    ctx,
+    view.resumeAvailable ? 'You lead the first trick.' : 'Seven play cards and one Dormant Virus each. You lead.',
+    40,
+    384,
+    10,
+    p.muted,
+  )
   text(ctx, 'D-pad / stick to move · A to select', 40, 402, 9, p.muted)
+  if (view.resumeAvailable) {
+    button(ctx, controls, view, p, 'resume-game', 'RESUME', 350, 365, 105, 36, 'resume-game')
+    button(ctx, controls, view, p, 'start', 'NEW MATCH', 464, 365, 132, 36, 'start')
+    text(ctx, 'NEW MATCH replaces saved game.', 350, 419, 9, p.muted, 500)
+  } else {
+    button(ctx, controls, view, p, 'start', 'DEAL THE CARDS  →', 422, 365, 174, 36, 'start')
+  }
+  if (view.saveNotice) {
+    wrapText(ctx, view.saveNotice, 40, 438, 560, 11, p.danger, 9)
+  }
 }
 
 function drawVirus(
@@ -776,6 +805,10 @@ export function renderLauncher(
     else if (view.game.phase === 'round-complete' || view.game.phase === 'game-over') {
       endgameScreen(ctx, view, p, controls, view.game)
     } else gameScreen(ctx, view, p, controls, view.game)
+  }
+
+  if (view.saveNotice && view.game) {
+    text(ctx, view.saveNotice, 320, 465, 9, p.danger, 600, 'center')
   }
 
   ctx.restore()

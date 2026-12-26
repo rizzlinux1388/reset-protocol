@@ -11,6 +11,8 @@ import {
   setJokerSide,
   startNextRound,
 } from '../game/engine'
+import { readMatchSave, writeMatchSave } from '../game/save'
+import type { MatchSave } from '../game/save'
 import type { GameState, Player, PlayerId } from '../game/types'
 import { getBot } from '../sim/bots'
 import {
@@ -43,6 +45,20 @@ function getCanvasContext(): CanvasRenderingContext2D {
 }
 
 const ctx = getCanvasContext()
+
+function saveNoticeFor(result: ReturnType<typeof readMatchSave>): string {
+  if (result.status === 'invalid') {
+    return 'Saved match is invalid. Starting a new match will replace it.'
+  }
+  if (result.status === 'unavailable') {
+    return 'Match saving is unavailable; progress may not survive closing the game.'
+  }
+  return ''
+}
+
+const initialSave = readMatchSave()
+let savedMatch: MatchSave | null = initialSave.status === 'saved' ? initialSave.save : null
+let saveNotice = saveNoticeFor(initialSave)
 
 function savedTheme(): LauncherTheme {
   try {
@@ -106,6 +122,22 @@ function resetScheduledAction(): void {
 function updateGame(next: GameState): void {
   game = next
   scheduledKey = ''
+  persistGame()
+}
+
+function persistGame(): void {
+  if (!game) return
+  const result = writeMatchSave({
+    game,
+    seenTrick,
+    difficulty: settings.difficulty,
+  })
+  if (result.status === 'saved') {
+    savedMatch = result.save
+    saveNotice = ''
+  } else {
+    saveNotice = 'Match saving failed; progress may not survive closing the game.'
+  }
 }
 
 function startGame(): void {
@@ -187,6 +219,16 @@ function handleAction(action: string): void {
     settings.name = ''
   } else if (action === 'start') {
     startGame()
+  } else if (action === 'resume-game' && savedMatch) {
+    game = savedMatch.game
+    seenTrick = savedMatch.seenTrick
+    settings.name = savedMatch.game.players.find((player) => player.id === HUMAN_ID)?.name ?? ''
+    settings.difficulty = savedMatch.difficulty
+    settings.movement = savedMatch.game.virusMovementMode
+    settings.destroy = savedMatch.game.destroyCardMode
+    overlay = 'none'
+    selectedId = ''
+    persistGame()
   } else if (action === 'exit' || action === 'play-again') {
     resetScheduledAction()
     game = null
@@ -196,6 +238,7 @@ function handleAction(action: string): void {
   } else if (action === 'continue' && game) {
     seenTrick = game.totalTricksPlayed
     selectedId = ''
+    persistGame()
   } else if (action === 'next-round' && game) {
     updateGame(startNextRound(game))
     selectedId = ''
@@ -220,7 +263,7 @@ function getPreferredControl(): LauncherControl | undefined {
         : overlay === 'hands'
           ? ['hands-close']
         : !game
-          ? ['start']
+          ? savedMatch ? ['resume-game'] : ['start']
           : pendingOutcome()
             ? ['continue']
             : game.phase === 'round-complete'
@@ -453,6 +496,8 @@ function frame(now: number): void {
     logPage,
     seenTrick,
     connected,
+    resumeAvailable: savedMatch !== null,
+    saveNotice,
   })
   normalizeFocus()
   requestAnimationFrame(frame)
