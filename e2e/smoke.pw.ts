@@ -63,6 +63,146 @@ for (const theme of themes) {
   }
 }
 
+test('gamepad directions move focus and select activates the focused control', async ({ page }) => {
+  await page.addInitScript(() => {
+    const pad = {
+      id: 'Mock gamepad',
+      index: 0,
+      connected: true,
+      mapping: 'standard',
+      timestamp: 0,
+      axes: [0, 0],
+      buttons: Array.from({ length: 16 }, () => ({ pressed: false, touched: false, value: 0 })),
+      hapticActuators: [],
+      vibrationActuator: null,
+    }
+    Object.defineProperty(window, 'testGamepad', { value: pad })
+    Object.defineProperty(navigator, 'getGamepads', {
+      configurable: true,
+      value: () => [pad],
+    })
+  })
+  await page.goto('/')
+
+  const theme = page.getByRole('group', { name: 'Theme' })
+  const victorian = theme.getByRole('button', { name: 'Victorian' })
+  const dossier = theme.getByRole('button', { name: 'Dossier' })
+  await victorian.focus()
+
+  await page.evaluate(() => {
+    const pad = (window as Window & {
+      testGamepad: { buttons: Array<{ pressed: boolean }> }
+    }).testGamepad
+    pad.buttons[15].pressed = true
+  })
+  await expect(dossier).toBeFocused()
+  await page.evaluate(() => {
+    const pad = (window as Window & {
+      testGamepad: { buttons: Array<{ pressed: boolean }> }
+    }).testGamepad
+    pad.buttons[15].pressed = false
+  })
+  await expect(dossier).toHaveCSS('outline-width', '3px')
+
+  await page.evaluate(() => {
+    const pad = (window as Window & {
+      testGamepad: { buttons: Array<{ pressed: boolean }>; axes: number[] }
+    }).testGamepad
+    pad.buttons[15].pressed = false
+    pad.axes[0] = -0.8
+  })
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+  await page.evaluate(() => {
+    const pad = (window as Window & { testGamepad: { axes: number[] } }).testGamepad
+    pad.axes[0] = 0
+  })
+  await expect(victorian).toBeFocused()
+
+  await page.evaluate(() => {
+    const pad = (window as Window & {
+      testGamepad: { buttons: Array<{ pressed: boolean }>; axes: number[] }
+    }).testGamepad
+    pad.axes[0] = 0
+    pad.buttons[0].pressed = true
+  })
+  await expect(victorian).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'victorian')
+  const movementMode = page.getByRole('group', { name: 'Virus movement' })
+  const allEligible = movementMode.getByRole('button', { name: 'All eligible' })
+  await page.evaluate(() => {
+    const pad = (window as Window & {
+      testGamepad: { buttons: Array<{ pressed: boolean }> }
+    }).testGamepad
+    pad.buttons[0].pressed = false
+    pad.buttons[13].pressed = true
+  })
+  await expect(allEligible).toBeFocused()
+  await page.evaluate(() => {
+    const pad = (window as Window & {
+      testGamepad: { buttons: Array<{ pressed: boolean }> }
+    }).testGamepad
+    pad.buttons[13].pressed = false
+    pad.buttons[12].pressed = true
+  })
+  await expect(dossier).toBeFocused()
+  await page.evaluate(() => {
+    const pad = (window as Window & {
+      testGamepad: { buttons: Array<{ pressed: boolean }> }
+    }).testGamepad
+    pad.buttons[12].pressed = false
+  })
+  await page.getByRole('button', { name: 'Deal the cards' }).click()
+  await expect(page.locator('.gamepad-connected')).toBeVisible()
+})
+
+test('a saved match can be resumed after reloading the browser app', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Deal the cards' }).click()
+  await expect(page.getByRole('region', { name: 'Game table' })).toBeVisible()
+  await expect.poll(() =>
+    page.evaluate(() => localStorage.getItem('reset-protocol-match-v1')),
+  ).not.toBeNull()
+
+  await page.reload()
+  await expect(page.getByText('Match saved')).toBeVisible()
+  await expectNoPageOverflow(page)
+  await page.getByRole('button', { name: 'Resume match' }).click()
+  await expect(page.getByRole('region', { name: 'Game table' })).toBeVisible()
+  await expectNoPageOverflow(page)
+})
+
+test('an invalid saved match is reported and replaced by starting a new game', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('reset-protocol-match-v1', '{')
+  })
+  await page.goto('/')
+  await expect(page.getByRole('status')).toContainText('could not be read')
+
+  await page.getByRole('button', { name: 'Deal the cards' }).click()
+  await expect(page.getByRole('region', { name: 'Game table' })).toBeVisible()
+  await expect.poll(() =>
+    page.evaluate(() => JSON.parse(localStorage.getItem('reset-protocol-match-v1') ?? '{}').version),
+  ).toBe(1)
+})
+
+test('small interface text is enlarged without overflowing on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/')
+  const playerNumberSize = await page.locator('.player-number').first().evaluate((element) =>
+    Number.parseFloat(getComputedStyle(element).fontSize),
+  )
+  expect(playerNumberSize).toBeGreaterThanOrEqual(11)
+
+  await page.getByRole('button', { name: 'Deal the cards' }).click()
+  await expect(page.getByRole('region', { name: 'Game table' })).toBeVisible()
+  const seatStatusSize = await page.locator('.seat-status').first().evaluate((element) =>
+    Number.parseFloat(getComputedStyle(element).fontSize),
+  )
+  expect(seatStatusSize).toBeGreaterThanOrEqual(10)
+  await expectNoPageOverflow(page)
+})
+
 test('plays through Joker choice, Virus movement, and final-screen actions', async ({ page }) => {
   test.setTimeout(60_000)
   await page.clock.install()

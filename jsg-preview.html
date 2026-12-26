@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#e9e4d7" />
+    <title>R.E.S.E.T. Protocol · Canvas Preview</title>
+    <style>
+      :root {
+        color-scheme: light;
+        background: #d7d2c5;
+        font-family: sans-serif;
+      }
+
+      body {
+        display: grid;
+        min-height: 100vh;
+        margin: 0;
+        place-items: center;
+      }
+
+      canvas {
+        width: min(100vw, 133.333vh);
+        height: auto;
+        max-height: 100vh;
+        image-rendering: auto;
+      }
+
+      main {
+        max-width: 34rem;
+        padding: 2rem;
+        color: #29382f;
+        line-height: 1.5;
+      }
+
+      code {
+        padding: 0.15rem 0.3rem;
+        background: #e9e4d7;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game-canvas" height="480" width="640"></canvas>
+    <script>
+      if (location.protocol === 'file:') {
+        const notice = document.createElement('main')
+        notice.innerHTML = '<h1>Serve this preview with Vite</h1><p>Run <code>npm run dev</code> from the project directory, then open <code>http://localhost:5173/jsg-preview.html</code>. A browser cannot load the TypeScript entry directly from a file URL.</p>'
+        document.body.replaceChildren(notice)
+      } else {
+        const entry = document.createElement('script')
+        entry.type = 'module'
+        entry.src = '/src/launcher/main.ts'
+        document.body.append(entry)
+      }
+    </script>
+  </body>
+</html>

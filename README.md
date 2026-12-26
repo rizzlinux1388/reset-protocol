@@ -35,10 +35,30 @@ To run it against an already-running production preview, set `PLAYWRIGHT_BASE_UR
 ## Playing
 
 - Optionally enter your name, pick a bot difficulty (Easy/Normal/Hard), and deal the cards.
+- Use a connected gamepad's D-pad or left stick to move focus, and A/Cross to activate the focused control.
 - Optionally turn on Destroy mode; it replaces one 0 with a card that removes an opponent's play from a trick.
 - Choose your Joker's left/right hand position before your first play of the round; in Destroy mode, that position also applies to the Destroy card.
 - Select a legal play card on your turn; bots play automatically. A Joker player chooses its copied value after all four cards are played, and Destroy mode adds a target choice before Joker resolution.
 - After the round, all play cards are returned and shuffled; Virus cards and trick-win totals carry over.
+
+## Running with jsgamelauncher on Knulli
+
+The browser game uses React and the DOM, so the launcher uses a separate canvas frontend while sharing the same game engine.
+
+Build the standalone launcher entry before copying the project:
+
+```sh
+npm install
+npm run build:launcher
+```
+
+Copy the project folder to `/userdata/roms/jsgames` on the Knulli device, including `reset-protocol.jsg` and the generated `dist-jsg/main.js`. The launcher's Knulli system should already be installed and its game list refreshed. The package entry points to the built launcher file; rebuild it after changing launcher source.
+
+On the handheld, use the D-pad or left stick to move, A/Cross to select, and B/Circle or Escape to close an open panel. B/Circle does not exit an active game; use the on-screen **EXIT** control to leave. Press Y/Triangle or choose **HANDS** to see each player's hand order; number/special cards stay face down while Virus positions are visible. Press Y/Triangle, B/Circle, or Escape to close the map. The optional player-name editor includes an on-screen keyboard.
+
+Both versions autosave the current match locally. On reopening, choose **Resume** or start a new match; starting a new match replaces the previous save. Browser saves stay in that browser's storage, and launcher saves stay on the device. Confirm launcher persistence by closing and reopening the game on Knulli. Smaller interface labels have been enlarged for readability.
+
+For desktop development of the canvas frontend, run `npm run dev` and open [`/jsg-preview.html`](./jsg-preview.html). This preview page is for testing in a normal browser; jsgamelauncher itself starts the bundle directly.
 
 ## Publishing to itch.io
 

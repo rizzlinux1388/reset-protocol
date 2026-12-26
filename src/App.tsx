@@ -13,6 +13,8 @@ import {
   setJokerSide,
   startNextRound,
 } from './game/engine'
+import { readMatchSave, writeMatchSave } from './game/save'
+import type { MatchSave, SaveReadResult } from './game/save'
 import type {
   GameState,
   LogEntry,
@@ -29,6 +31,7 @@ import { SpecimenArtwork } from './SpecimenArtwork'
 import { SPECIMENS, createSpecimenAssignments, specimenFormForId, specimenLabel } from './specimens'
 import type { SpecimenForm } from './specimens'
 import { getBot } from './sim/bots'
+import { useGamepadNavigation } from './useGamepadNavigation'
 import './App.css'
 import './theme.css'
 
@@ -176,6 +179,33 @@ function loadTheme(): ThemeId {
   }
 }
 
+function isSpecimenForm(value: string | undefined): value is SpecimenForm {
+  return value !== undefined && SPECIMENS.some((specimen) => specimen.id === value)
+}
+
+function specimenAssignmentsForSave(save: MatchSave): Record<string, SpecimenForm> {
+  const savedAssignments = save.specimenAssignments ?? {}
+  const virusIds = save.game.players.flatMap((player) =>
+    save.game.hands[player.id]
+      .filter((item): item is VirusCard => item.kind === 'virus')
+      .map((virus) => virus.id),
+  )
+  return Object.fromEntries(virusIds.map((id) => {
+    const form = savedAssignments[id]
+    return [id, isSpecimenForm(form) ? form : specimenFormForId(id)]
+  }))
+}
+
+function saveNoticeFor(result: SaveReadResult): string | null {
+  if (result.status === 'invalid') {
+    return 'The saved match could not be read. Starting a new match will replace it.'
+  }
+  if (result.status === 'unavailable') {
+    return 'Match saving is unavailable here; progress may not survive closing the game.'
+  }
+  return null
+}
+
 function makePlayers(humanName: string): Player[] {
   return [
     { id: HUMAN_ID, name: humanName.trim() || 'You' },
@@ -184,6 +214,7 @@ function makePlayers(humanName: string): Player[] {
 }
 
 function App() {
+  const gamepadConnected = useGamepadNavigation()
   const [humanName, setHumanName] = useState('')
   const [difficulty, setDifficulty] = useState<DifficultyId>('normal')
   const [virusMovementMode, setVirusMovementMode] = useState<VirusMovementMode>('all')
@@ -193,6 +224,7 @@ function App() {
   const [logOpen, setLogOpen] = useState(true)
   const [theme, setTheme] = useState<ThemeId>(loadTheme)
   const [specimenAssignments, setSpecimenAssignments] = useState<Record<string, SpecimenForm>>({})
+  const [saveState, setSaveState] = useState<SaveReadResult>(readMatchSave)
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -202,6 +234,21 @@ function App() {
       // Storage can be blocked inside embedded frames; the theme just won't persist.
     }
   }, [theme])
+
+  useEffect(() => {
+    if (!game) return
+    const result = writeMatchSave({
+      game,
+      seenTrick,
+      difficulty,
+      specimenAssignments,
+    })
+    if (result.status === 'unavailable' || saveState.status !== 'saved') {
+      // Sync the resume UI with storage and surface write failures immediately.
+      // eslint-disable-next-line react/set-state-in-effect
+      setSaveState(result)
+    }
+  }, [game, seenTrick, difficulty, specimenAssignments, saveState.status])
 
   function startGame() {
     setSeenTrick(0)
@@ -216,6 +263,23 @@ function App() {
     )
     setSpecimenAssignments(createSpecimenAssignments(virusIds))
     setGame(newGame)
+  }
+
+  function resumeSavedGame() {
+    if (saveState.status !== 'saved') return
+    const { save } = saveState
+    setHumanName(save.game.players.find((player) => player.id === HUMAN_ID)?.name ?? '')
+    setDifficulty(save.difficulty)
+    setVirusMovementMode(save.game.virusMovementMode)
+    setDestroyCardMode(save.game.destroyCardMode)
+    setSeenTrick(save.seenTrick)
+    setSpecimenAssignments(specimenAssignmentsForSave(save))
+    setGame(save.game)
+  }
+
+  function returnToSetup() {
+    setSaveState(readMatchSave())
+    setGame(null)
   }
 
   useEffect(() => {
@@ -274,6 +338,7 @@ function App() {
       <SetupScreen
         difficulty={difficulty}
         destroyCardMode={destroyCardMode}
+        gamepadConnected={gamepadConnected}
         humanName={humanName}
         virusMovementMode={virusMovementMode}
         onChangeDifficulty={setDifficulty}
@@ -282,6 +347,9 @@ function App() {
         onChangeName={setHumanName}
         onChangeTheme={setTheme}
         onStart={startGame}
+        onResume={resumeSavedGame}
+        resumeAvailable={saveState.status === 'saved'}
+        saveNotice={saveNoticeFor(saveState)}
         theme={theme}
       />
     )
@@ -292,22 +360,30 @@ function App() {
 
   if (!pendingOutcome && game.phase === 'round-complete') {
     return (
-      <RoundCompleteScreen
-        game={game}
-        onEditPlayers={() => setGame(null)}
-        onNextRound={() => setGame(startNextRound(game))}
-      />
+      <>
+        <RoundCompleteScreen
+          game={game}
+          gamepadConnected={gamepadConnected}
+          onEditPlayers={returnToSetup}
+          onNextRound={() => setGame(startNextRound(game))}
+        />
+        <SaveWarning message={saveNoticeFor(saveState)} />
+      </>
     )
   }
 
   if (!pendingOutcome && game.phase === 'game-over') {
     return (
-      <GameOverScreen
-        game={game}
-        logOpen={logOpen}
-        onNewGame={() => setGame(null)}
-        onToggleLog={() => setLogOpen((open) => !open)}
-      />
+      <>
+        <GameOverScreen
+          game={game}
+          gamepadConnected={gamepadConnected}
+          logOpen={logOpen}
+          onNewGame={returnToSetup}
+          onToggleLog={() => setLogOpen((open) => !open)}
+        />
+        <SaveWarning message={saveNoticeFor(saveState)} />
+      </>
     )
   }
 
@@ -317,26 +393,35 @@ function App() {
   )
 
   return (
-    <GameScreen
-      game={game}
-      isMyTurn={isMyTurn}
-      theme={theme}
-      choosingDestroy={!pendingOutcome && game.phase === 'destroy-choice' && game.currentPlayerId === HUMAN_ID}
-      onChooseJoker={(value) => setGame(chooseJokerCopy(game, value))}
-      onChooseDestroy={(cardId) => setGame(chooseDestroyTarget(game, cardId))}
-      onContinue={() => setSeenTrick(game.totalTricksPlayed)}
-      choosingJoker={!pendingOutcome && game.phase === 'joker-choice' && game.currentPlayerId === HUMAN_ID}
-      pendingOutcome={pendingOutcome}
-      legalCardIds={legalCardIds}
-      logOpen={logOpen}
-      onToggleLog={() => setLogOpen((open) => !open)}
-      onEditPlayers={() => setGame(null)}
-      onPlayCard={(cardId) => setGame(playCard(game, cardId))}
-      onSetJokerSide={(side) => setGame(setJokerSide(game, side))}
-      player={findPlayer(game.players, HUMAN_ID)}
-      specimenAssignments={specimenAssignments}
-    />
+    <>
+      <GameScreen
+        game={game}
+        gamepadConnected={gamepadConnected}
+        isMyTurn={isMyTurn}
+        theme={theme}
+        choosingDestroy={!pendingOutcome && game.phase === 'destroy-choice' && game.currentPlayerId === HUMAN_ID}
+        onChooseJoker={(value) => setGame(chooseJokerCopy(game, value))}
+        onChooseDestroy={(cardId) => setGame(chooseDestroyTarget(game, cardId))}
+        onContinue={() => setSeenTrick(game.totalTricksPlayed)}
+        choosingJoker={!pendingOutcome && game.phase === 'joker-choice' && game.currentPlayerId === HUMAN_ID}
+        pendingOutcome={pendingOutcome}
+        legalCardIds={legalCardIds}
+        logOpen={logOpen}
+        onToggleLog={() => setLogOpen((open) => !open)}
+        onEditPlayers={returnToSetup}
+        onPlayCard={(cardId) => setGame(playCard(game, cardId))}
+        onSetJokerSide={(side) => setGame(setJokerSide(game, side))}
+        player={findPlayer(game.players, HUMAN_ID)}
+        specimenAssignments={specimenAssignments}
+      />
+      <SaveWarning message={saveNoticeFor(saveState)} />
+    </>
   )
+}
+
+function SaveWarning({ message }: { message: string | null }) {
+  if (!message) return null
+  return <p className="save-notice save-notice--warning" role="alert">{message}</p>
 }
 
 function findPlayer(players: readonly Player[], playerId: PlayerId): Player {
@@ -351,6 +436,7 @@ function specimenFormFor(id: string, assignments: SpecimenAssignments): Specimen
 
 interface SetupScreenProps {
   humanName: string
+  gamepadConnected: boolean
   difficulty: DifficultyId
   virusMovementMode: VirusMovementMode
   destroyCardMode: boolean
@@ -361,10 +447,14 @@ interface SetupScreenProps {
   onChangeVirusMovementMode: (mode: VirusMovementMode) => void
   onChangeDestroyCardMode: (enabled: boolean) => void
   onStart: () => void
+  onResume: () => void
+  resumeAvailable: boolean
+  saveNotice: string | null
 }
 
 function SetupScreen({
   humanName,
+  gamepadConnected,
   difficulty,
   virusMovementMode,
   destroyCardMode,
@@ -375,16 +465,32 @@ function SetupScreen({
   onChangeVirusMovementMode,
   onChangeDestroyCardMode,
   onStart,
+  onResume,
+  resumeAvailable,
+  saveNotice,
 }: SetupScreenProps) {
   return (
     <main className="setup-shell">
-      <Header />
+      <Header gamepadConnected={gamepadConnected} />
       <section className="setup-content">
         <div className="eyebrow"><span className="eyebrow-dot" /> YOU VS THREE BOTS</div>
         <h1>The table<br />is yours.</h1>
         <p className="setup-intro">
           Take a seat against three bots. Collect Viruses or shed them, and win tricks.
         </p>
+
+        {resumeAvailable && (
+          <aside className="saved-match-panel" aria-label="Saved match">
+            <div>
+              <strong>Match saved</strong>
+              <span>Pick up where you left off.</span>
+            </div>
+            <button className="resume-button" onClick={onResume} type="button">
+              Resume match
+            </button>
+          </aside>
+        )}
+        {saveNotice && <p className="save-notice" role="status">{saveNotice}</p>}
 
         <section className="setup-card" aria-labelledby="setup-title">
           <div className="setup-card-heading">
@@ -496,10 +602,12 @@ function SetupScreen({
           </div>
 
           <button className="primary-button" onClick={onStart} type="button">
-            Deal the cards <span aria-hidden="true">↗</span>
+            {resumeAvailable ? 'Start a new match' : 'Deal the cards'} <span aria-hidden="true">↗</span>
           </button>
           <p className="setup-footnote">
-            The deck is shuffled. You lead the first trick.
+            {resumeAvailable
+              ? 'Starting a new match replaces the saved match.'
+              : 'The deck is shuffled. You lead the first trick.'}
           </p>
         </section>
 
@@ -513,7 +621,7 @@ function SetupScreen({
   )
 }
 
-function Header() {
+function Header({ gamepadConnected }: { gamepadConnected: boolean }) {
   return (
     <header className="topbar">
       <a className="brand" href="#" aria-label="R.E.S.E.T. Protocol home">
@@ -523,13 +631,18 @@ function Header() {
         </span>
         <span>R.E.S.E.T. Protocol</span>
       </a>
-      <span className="topbar-note">A table for good company</span>
+      <span className="topbar-note">
+        {gamepadConnected
+          ? 'Controller ready · D-pad or left stick to navigate · A to select'
+          : 'A table for good company'}
+      </span>
     </header>
   )
 }
 
 interface GameScreenProps {
   game: GameState
+  gamepadConnected: boolean
   player: Player
   theme: ThemeId
   specimenAssignments: SpecimenAssignments
@@ -550,6 +663,7 @@ interface GameScreenProps {
 
 function GameScreen({
   game,
+  gamepadConnected,
   player,
   theme,
   specimenAssignments,
@@ -581,7 +695,11 @@ function GameScreen({
 
   return (
     <main className={`game-shell${isDealing ? ' game-shell--dealing' : ''}${pendingOutcome ? ' game-shell--resolving' : ''}`}>
-      <GameHeader players={game.players.length} onEditPlayers={onEditPlayers} />
+      <GameHeader
+        gamepadConnected={gamepadConnected}
+        players={game.players.length}
+        onEditPlayers={onEditPlayers}
+      />
       <GameLayout
         game={game}
         isVictorian={theme === 'victorian'}
@@ -930,9 +1048,10 @@ function GameLog({
 interface GameHeaderProps {
   players: number
   onEditPlayers: () => void
+  gamepadConnected: boolean
 }
 
-function GameHeader({ players, onEditPlayers }: GameHeaderProps) {
+function GameHeader({ players, onEditPlayers, gamepadConnected }: GameHeaderProps) {
   return (
     <header className="game-header">
       <a className="brand" href="#" aria-label="R.E.S.E.T. Protocol home">
@@ -945,6 +1064,15 @@ function GameHeader({ players, onEditPlayers }: GameHeaderProps) {
       <div className="game-header-center">
         <span className="table-live-dot" />
         VS BOTS <span className="header-divider">/</span> {players} PLAYERS
+        {gamepadConnected && (
+          <span
+            aria-label="Gamepad connected. Use the directional pad or left stick to navigate, and A or Cross to select."
+            className="gamepad-connected"
+            role="status"
+          >
+            CONTROLLER READY · D-PAD / STICK + A
+          </span>
+        )}
       </div>
       <button className="text-button" onClick={onEditPlayers} type="button">
         <span aria-hidden="true">←</span> Exit game
@@ -1483,16 +1611,22 @@ function TrickResultPanel({
 
 function RoundCompleteScreen({
   game,
+  gamepadConnected,
   onNextRound,
   onEditPlayers,
 }: {
   game: GameState
+  gamepadConnected: boolean
   onNextRound: () => void
   onEditPlayers: () => void
 }) {
   return (
     <main className="game-shell">
-      <GameHeader players={game.players.length} onEditPlayers={onEditPlayers} />
+      <GameHeader
+        gamepadConnected={gamepadConnected}
+        players={game.players.length}
+        onEditPlayers={onEditPlayers}
+      />
       <div className="endgame-content endgame-content--round">
         <div className="eyebrow"><span className="eyebrow-dot" /> ROUND {game.roundNumber} COMPLETE</div>
         <h1>Shuffle up.</h1>
@@ -1512,11 +1646,13 @@ function RoundCompleteScreen({
 
 function GameOverScreen({
   game,
+  gamepadConnected,
   logOpen,
   onNewGame,
   onToggleLog,
 }: {
   game: GameState
+  gamepadConnected: boolean
   logOpen: boolean
   onNewGame: () => void
   onToggleLog: () => void
@@ -1524,7 +1660,11 @@ function GameOverScreen({
   const winners = game.winnerIds.map((id) => findPlayer(game.players, id))
   return (
     <main className="game-shell">
-      <GameHeader players={game.players.length} onEditPlayers={onNewGame} />
+      <GameHeader
+        gamepadConnected={gamepadConnected}
+        players={game.players.length}
+        onEditPlayers={onNewGame}
+      />
       <GameLayout game={game} logOpen={logOpen} onToggleLog={onToggleLog}>
         <div className="endgame-content endgame-content--final">
           <div className="eyebrow"><span className="eyebrow-dot" /> GAME OVER</div>

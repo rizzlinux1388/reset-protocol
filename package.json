@@ -1,11 +1,13 @@
 {
   "name": "cards-rp",
+  "main": "dist-jsg/main.js",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:launcher": "vite build --config vite.launcher.config.ts",
     "lint": "oxlint",
     "test": "vitest run",
     "test:e2e": "playwright test",
@@ -14,11 +16,9 @@
     "build:itch": "npm run build && cd dist && rm -f ../roundabout-itch.zip && zip -qr ../roundabout-itch.zip .",
     "tune": "tsx scripts/tune.ts"
   },
-  "dependencies": {
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
-  },
   "devDependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",

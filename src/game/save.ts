@@ -1,0 +1,273 @@
+import type { GameState, HandItem, Player, PlayCard, TrickOutcome, TrickPlay, VirusEvent } from './types'
+
+export type SaveDifficulty = 'easy' | 'normal' | 'hard'
+
+export interface MatchSave {
+  version: 1
+  savedAt: number
+  game: GameState
+  seenTrick: number
+  difficulty: SaveDifficulty
+  specimenAssignments?: Record<string, string>
+}
+
+export const MATCH_SAVE_KEY = 'reset-protocol-match-v1'
+
+export type SaveReadResult =
+  | { status: 'empty' }
+  | { status: 'saved'; save: MatchSave }
+  | { status: 'invalid'; message: string }
+  | { status: 'unavailable'; message: string }
+
+export type SaveWriteResult =
+  | { status: 'saved'; save: MatchSave }
+  | { status: 'unavailable'; message: string }
+
+type SaveStorage = Pick<Storage, 'getItem' | 'setItem'>
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === 'string'
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value)
+}
+
+function isInteger(value: unknown): value is number {
+  return Number.isInteger(value)
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(isString)
+}
+
+function isPlayer(value: unknown): value is Player {
+  return isRecord(value) && isString(value.id) && isString(value.name)
+}
+
+function hasKeysForPlayers(
+  value: unknown,
+  playerIds: string[],
+): value is Record<string, unknown> {
+  return isRecord(value)
+    && playerIds.every((id) => Object.prototype.hasOwnProperty.call(value, id))
+}
+
+function isNumberRecord(value: unknown): value is Record<string, number> {
+  return isRecord(value) && Object.values(value).every(isInteger)
+}
+
+function isBooleanRecord(value: unknown): value is Record<string, boolean> {
+  return isRecord(value) && Object.values(value).every((item) => typeof item === 'boolean')
+}
+
+function isPlayCard(value: unknown): value is PlayCard {
+  if (!isRecord(value) || !isString(value.id)) return false
+  if (value.kind === 'number') return isInteger(value.value)
+  return value.kind === 'joker' || value.kind === 'destroy'
+}
+
+function isHandItem(value: unknown): value is HandItem {
+  if (!isRecord(value)) return false
+  if (value.kind === 'virus') {
+    return isString(value.id)
+      && isString(value.ownerId)
+      && typeof value.active === 'boolean'
+  }
+  return isPlayCard(value)
+}
+
+function isTrickPlay(value: unknown): value is TrickPlay {
+  return isRecord(value)
+    && isString(value.playerId)
+    && isPlayCard(value.card)
+    && (value.copiedValue === undefined || isFiniteNumber(value.copiedValue))
+    && (value.destroyed === undefined || typeof value.destroyed === 'boolean')
+}
+
+function isVirusEvent(value: unknown): value is VirusEvent {
+  if (!isRecord(value)) return false
+  if (value.type === 'expose') {
+    return isString(value.playerId)
+      && isString(value.virusId)
+      && isInteger(value.matchingValue)
+      && isInteger(value.fromIndex)
+  }
+  if (value.type === 'move') {
+    return isString(value.playerId)
+      && isString(value.virusId)
+      && isInteger(value.steps)
+      && isInteger(value.fromIndex)
+      && isInteger(value.toIndex)
+      && typeof value.activated === 'boolean'
+  }
+  if (value.type === 'transfer') {
+    return isString(value.fromId)
+      && isString(value.toId)
+      && isString(value.virusId)
+      && isInteger(value.fromIndex)
+      && isInteger(value.toIndex)
+  }
+  return value.type === 'reset'
+    && isString(value.playerId)
+    && isString(value.virusId)
+    && isInteger(value.fromIndex)
+    && isInteger(value.toIndex)
+}
+
+function isTrickOutcome(value: unknown): value is TrickOutcome {
+  if (!isRecord(value)) return false
+  const isNullableNumber = (item: unknown) => item === null || isFiniteNumber(item)
+  const isNullableString = (item: unknown) => item === null || isString(item)
+  const handsBefore = value.handsBefore
+  return isNullableString(value.winnerId)
+    && isNullableNumber(value.highestValue)
+    && isNullableNumber(value.lowestValue)
+    && typeof value.canceled === 'boolean'
+    && isStringArray(value.exposedPlayerIds)
+    && isStringArray(value.canceledPlayerIds)
+    && Array.isArray(value.virusEvents)
+    && value.virusEvents.every(isVirusEvent)
+    && isRecord(handsBefore)
+    && Object.values(handsBefore).every((items) =>
+      Array.isArray(items) && items.every((item) =>
+        isRecord(item)
+        && isString(item.id)
+        && (item.kind === 'virus' || item.kind === 'card')
+        && typeof item.active === 'boolean',
+      ),
+    )
+}
+
+function isGameState(value: unknown): value is GameState {
+  if (!isRecord(value)) return false
+  const players = value.players
+  const hands = value.hands
+  const virusMovementMode = value.virusMovementMode
+  if (!Array.isArray(players) || players.length === 0 || !players.every(isPlayer)) return false
+  const playerIds = players.map((player) => player.id)
+  if (new Set(playerIds).size !== playerIds.length) return false
+  const validLogKinds = new Set([
+    'play',
+    'result',
+    'virus-expose',
+    'virus-move',
+    'virus-transfer',
+    'virus-reset',
+    'round',
+  ])
+  return (virusMovementMode === 'all' || virusMovementMode === 'one')
+    && typeof value.destroyCardMode === 'boolean'
+    && hasKeysForPlayers(hands, playerIds)
+    && Object.values(hands).every((hand) =>
+      Array.isArray(hand) && hand.every(isHandItem),
+    )
+    && hasKeysForPlayers(value.jokerSideByPlayer, playerIds)
+    && Object.values(value.jokerSideByPlayer).every((side) => side === 'left' || side === 'right')
+    && hasKeysForPlayers(value.jokerSideLockedByPlayer, playerIds)
+    && isBooleanRecord(value.jokerSideLockedByPlayer)
+    && Array.isArray(value.drawPile)
+    && value.drawPile.every(isPlayCard)
+    && Array.isArray(value.playedCards)
+    && value.playedCards.every(isPlayCard)
+    && Array.isArray(value.trick)
+    && value.trick.every(isTrickPlay)
+    && isInteger(value.roundNumber)
+    && isInteger(value.roundTrickLimit)
+    && isInteger(value.tricksPlayedThisRound)
+    && isInteger(value.totalTricksPlayed)
+    && hasKeysForPlayers(value.trickWins, playerIds)
+    && isNumberRecord(value.trickWins)
+    && hasKeysForPlayers(value.quietTrickStreaks, playerIds)
+    && isNumberRecord(value.quietTrickStreaks)
+    && isString(value.currentPlayerId)
+    && playerIds.includes(value.currentPlayerId)
+    && isString(value.leaderPlayerId)
+    && playerIds.includes(value.leaderPlayerId)
+    && ['handoff', 'playing', 'destroy-choice', 'joker-handoff', 'joker-choice', 'round-complete', 'game-over'].includes(String(value.phase))
+    && Array.isArray(value.trickStartVirusIds)
+    && value.trickStartVirusIds.every((item) =>
+      isRecord(item) && isString(item.virusId) && isString(item.ownerId),
+    )
+    && hasKeysForPlayers(value.trickStartVirusCounts, playerIds)
+    && isNumberRecord(value.trickStartVirusCounts)
+    && isStringArray(value.pendingJokerPlayIds)
+    && isInteger(value.jokerChooserIndex)
+    && (value.lastOutcome === null || isTrickOutcome(value.lastOutcome))
+    && Array.isArray(value.lastTrick)
+    && value.lastTrick.every(isTrickPlay)
+    && isStringArray(value.winnerIds)
+    && Array.isArray(value.log)
+    && value.log.every((entry) =>
+      isRecord(entry)
+      && isInteger(entry.id)
+      && isInteger(entry.round)
+      && isInteger(entry.trick)
+      && typeof entry.kind === 'string'
+      && validLogKinds.has(entry.kind)
+      && isString(entry.text),
+    )
+}
+
+function isMatchSave(value: unknown): value is MatchSave {
+  if (!isRecord(value) || value.version !== 1 || !isGameState(value.game)) return false
+  if (
+    !isInteger(value.seenTrick)
+    || value.seenTrick < 0
+    || value.seenTrick > value.game.totalTricksPlayed
+    || !isFiniteNumber(value.savedAt)
+  ) return false
+  if (value.difficulty !== 'easy' && value.difficulty !== 'normal' && value.difficulty !== 'hard') {
+    return false
+  }
+  if (value.specimenAssignments !== undefined) {
+    if (!isRecord(value.specimenAssignments)) return false
+    if (!Object.values(value.specimenAssignments).every(isString)) return false
+  }
+  return true
+}
+
+function getStorage(storage?: SaveStorage): SaveStorage {
+  return storage ?? globalThis.localStorage
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Browser storage is unavailable.'
+}
+
+export function readMatchSave(storage?: SaveStorage): SaveReadResult {
+  let raw: string | null
+  try {
+    raw = getStorage(storage).getItem(MATCH_SAVE_KEY)
+  } catch (error) {
+    return { status: 'unavailable', message: errorMessage(error) }
+  }
+  if (raw === null) return { status: 'empty' }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return { status: 'invalid', message: 'The saved match is not valid JSON.' }
+  }
+  if (!isMatchSave(parsed)) {
+    return { status: 'invalid', message: 'The saved match is incomplete or from an unsupported version.' }
+  }
+  return { status: 'saved', save: parsed }
+}
+
+export function writeMatchSave(
+  match: Omit<MatchSave, 'version' | 'savedAt'>,
+  storage?: SaveStorage,
+): SaveWriteResult {
+  const save: MatchSave = { ...match, version: 1, savedAt: Date.now() }
+  try {
+    getStorage(storage).setItem(MATCH_SAVE_KEY, JSON.stringify(save))
+    return { status: 'saved', save }
+  } catch (error) {
+    return { status: 'unavailable', message: errorMessage(error) }
+  }
+}

@@ -325,6 +325,20 @@
   letter-spacing: 1.2px;
 }
 
+.gamepad-connected {
+  margin-left: 8px;
+  color: #385a40;
+  font-size: 8px;
+  white-space: nowrap;
+}
+
+.gamepad-focus {
+  outline: 3px solid #ca7b30 !important;
+  outline-offset: 3px;
+  position: relative;
+  z-index: 4;
+}
+
 .table-live-dot {
   width: 6px;
   height: 6px;
@@ -1856,3 +1870,81 @@
 }
 
 .game-table-surface::after { border-radius: 140px; }
+
+body { font-size: 17px; }
+
+.topbar-note { font-size: 12px; }
+.eyebrow,
+.section-kicker,
+.hand-kicker { font-size: 11px; }
+.player-number { font-size: 11px; }
+.player-field-hint { font-size: 10px; }
+.setup-footnote,
+.setup-bottom-note,
+.seat-status,
+.preview-label small,
+.hand-status,
+.opponent-virus-count,
+.trick-play-name,
+.joker-target small,
+.game-log-group h3 { font-size: 10px; }
+.seat-name,
+.preview-label strong { font-size: 11px; }
+.number-card--joker .number-card-value { font-size: 9px; }
+.number-card--destroy .number-card-value { font-size: 8px; }
+
+.saved-match-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 20px 0 -12px;
+  padding: 14px 16px;
+  border: 1px solid #d5dfd1;
+  border-radius: 9px;
+  background: #edf3e9;
+}
+
+.saved-match-panel > div {
+  display: grid;
+  gap: 3px;
+}
+
+.saved-match-panel strong { color: #2e503d; }
+.saved-match-panel span { color: #5d6b5d; font-size: 14px; }
+
+.resume-button {
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding: 0 15px;
+  border: 1px solid #2e503d;
+  border-radius: 6px;
+  background: #fff;
+  color: #2e503d;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.save-notice {
+  width: min(100% - 40px, 650px);
+  margin: 12px auto;
+  padding: 10px 14px;
+  border: 1px solid #d8c8a9;
+  border-radius: 7px;
+  background: #faf4e5;
+  color: #695431;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.save-notice--warning { border-color: #dfc5b8; background: #fbefeb; color: #7d392d; }
+
+@media (max-width: 480px) {
+  .saved-match-panel { align-items: flex-start; flex-direction: column; }
+  .saved-match-panel span { font-size: 13px; }
+  .resume-button { width: 100%; }
+  .seat-name { max-width: 72px; }
+  .trick-play-name { max-width: 54px; }
+}
