@@ -3,15 +3,18 @@ import type { ReactNode } from 'react'
 import {
   chooseDestroyTarget,
   chooseJokerCopy,
+  canUseVirusAbility,
   createNewGame,
   getDestroyTargets,
   getJokerCopyTargets,
   getPlayableCards,
+  getVirusAbilityTargets,
   playCard,
   revealJokerChoice,
   revealTurn,
   setJokerSide,
   startNextRound,
+  activateVirusAbility,
 } from './game/engine'
 import { readMatchSave, writeMatchSave } from './game/save'
 import type { MatchSave, SaveReadResult } from './game/save'
@@ -23,6 +26,7 @@ import type {
   PlayCard,
   TrickOutcome,
   VirusCard,
+  VirusAbilityId,
   VirusMovementMode,
 } from './game/types'
 import { formatVirusEvent, virusEventLogKind } from './game/virus-log'
@@ -37,6 +41,20 @@ import './theme.css'
 
 const HUMAN_ID: PlayerId = 'player-1'
 const BOT_DELAY_MS = 800
+
+const VIRUS_ABILITY_LABELS: Record<VirusAbilityId, string> = {
+  'reverse-hierarchy': 'Reverse hierarchy',
+  'reset-virus': 'Reset an opponent Virus',
+  'expose-virus': 'Expose an opponent Virus',
+  'destroy-own-play': 'Destroy your own play',
+}
+
+const VIRUS_ABILITY_DESCRIPTIONS: Record<VirusAbilityId, string> = {
+  'reverse-hierarchy': 'For this trick, 0 is highest. The highest card wins and the highest value becomes the Virus-transfer target.',
+  'reset-virus': 'Move one Virus in another player’s hand to the far right. Its Active or Dormant state stays the same.',
+  'expose-virus': 'Move any Virus in another player’s hand to the far left. A Dormant Virus becomes Active.',
+  'destroy-own-play': 'Destroy the card you play this turn so it has no effect on the trick.',
+}
 
 const DIFFICULTIES = [
   { id: 'easy', label: 'Easy', bot: 'random' },
@@ -219,6 +237,7 @@ function App() {
   const [difficulty, setDifficulty] = useState<DifficultyId>('normal')
   const [virusMovementMode, setVirusMovementMode] = useState<VirusMovementMode>('all')
   const [destroyCardMode, setDestroyCardMode] = useState(false)
+  const [virusAbilitiesEnabled, setVirusAbilitiesEnabled] = useState(false)
   const [game, setGame] = useState<GameState | null>(null)
   const [seenTrick, setSeenTrick] = useState(0)
   const [logOpen, setLogOpen] = useState(true)
@@ -255,6 +274,7 @@ function App() {
     const newGame = createNewGame(makePlayers(humanName), Math.random, {
       virusMovementMode,
       destroyCardMode,
+      virusAbilitiesEnabled,
     })
     const virusIds = newGame.players.flatMap((player) =>
       newGame.hands[player.id]
@@ -272,6 +292,7 @@ function App() {
     setDifficulty(save.difficulty)
     setVirusMovementMode(save.game.virusMovementMode)
     setDestroyCardMode(save.game.destroyCardMode)
+    setVirusAbilitiesEnabled(save.game.virusAbilitiesEnabled)
     setSeenTrick(save.seenTrick)
     setSpecimenAssignments(specimenAssignmentsForSave(save))
     setGame(save.game)
@@ -297,12 +318,18 @@ function App() {
     } else if (phase === 'playing' && isBot) {
       delay = BOT_DELAY_MS
       advance = () => {
-        const context = { state: game, playerId: currentPlayerId, random: Math.random }
         let state = game
         const hasJoker = state.hands[currentPlayerId].some((item) => item.kind === 'joker')
         if (hasJoker && !state.jokerSideLockedByPlayer[currentPlayerId]) {
+          const context = { state, playerId: currentPlayerId, random: Math.random }
           state = setJokerSide(state, bot.chooseJokerSide(context))
         }
+        if (canUseVirusAbility(state, currentPlayerId)) {
+          const abilityContext = { state, playerId: currentPlayerId, random: Math.random }
+          const decision = bot.chooseVirusAbility(abilityContext, getVirusAbilityTargets(state))
+          if (decision.use) state = activateVirusAbility(state, decision.targetVirusId)
+        }
+        const context = { state, playerId: currentPlayerId, random: Math.random }
         const legal = getPlayableCards(state, currentPlayerId)
         return playCard(state, bot.chooseCard({ ...context, state }, legal).id)
       }
@@ -338,11 +365,13 @@ function App() {
       <SetupScreen
         difficulty={difficulty}
         destroyCardMode={destroyCardMode}
+        virusAbilitiesEnabled={virusAbilitiesEnabled}
         gamepadConnected={gamepadConnected}
         humanName={humanName}
         virusMovementMode={virusMovementMode}
         onChangeDifficulty={setDifficulty}
         onChangeDestroyCardMode={setDestroyCardMode}
+        onChangeVirusAbilitiesEnabled={setVirusAbilitiesEnabled}
         onChangeVirusMovementMode={setVirusMovementMode}
         onChangeName={setHumanName}
         onChangeTheme={setTheme}
@@ -410,6 +439,7 @@ function App() {
         onToggleLog={() => setLogOpen((open) => !open)}
         onEditPlayers={returnToSetup}
         onPlayCard={(cardId) => setGame(playCard(game, cardId))}
+        onUseVirusAbility={(targetVirusId) => setGame(activateVirusAbility(game, targetVirusId))}
         onSetJokerSide={(side) => setGame(setJokerSide(game, side))}
         player={findPlayer(game.players, HUMAN_ID)}
         specimenAssignments={specimenAssignments}
@@ -440,12 +470,14 @@ interface SetupScreenProps {
   difficulty: DifficultyId
   virusMovementMode: VirusMovementMode
   destroyCardMode: boolean
+  virusAbilitiesEnabled: boolean
   theme: ThemeId
   onChangeTheme: (theme: ThemeId) => void
   onChangeName: (name: string) => void
   onChangeDifficulty: (difficulty: DifficultyId) => void
   onChangeVirusMovementMode: (mode: VirusMovementMode) => void
   onChangeDestroyCardMode: (enabled: boolean) => void
+  onChangeVirusAbilitiesEnabled: (enabled: boolean) => void
   onStart: () => void
   onResume: () => void
   resumeAvailable: boolean
@@ -458,12 +490,14 @@ function SetupScreen({
   difficulty,
   virusMovementMode,
   destroyCardMode,
+  virusAbilitiesEnabled,
   theme,
   onChangeTheme,
   onChangeName,
   onChangeDifficulty,
   onChangeVirusMovementMode,
   onChangeDestroyCardMode,
+  onChangeVirusAbilitiesEnabled,
   onStart,
   onResume,
   resumeAvailable,
@@ -601,6 +635,29 @@ function SetupScreen({
             <p>Replaces one 0 with a card that removes an opponent’s play from a trick.</p>
           </div>
 
+          <div className="movement-setting">
+            <div className="joker-position-control" role="group" aria-label="Virus abilities mode">
+              <span>Virus abilities</span>
+              <button
+                aria-pressed={!virusAbilitiesEnabled}
+                className={!virusAbilitiesEnabled ? 'is-selected' : ''}
+                onClick={() => onChangeVirusAbilitiesEnabled(false)}
+                type="button"
+              >
+                Off
+              </button>
+              <button
+                aria-pressed={virusAbilitiesEnabled}
+                className={virusAbilitiesEnabled ? 'is-selected' : ''}
+                onClick={() => onChangeVirusAbilitiesEnabled(true)}
+                type="button"
+              >
+                On
+              </button>
+            </div>
+            <p>Each round shares one randomly selected Virus ability. Using it turns your leftmost Active Virus Dormant.</p>
+          </div>
+
           <button className="primary-button" onClick={onStart} type="button">
             {resumeAvailable ? 'Start a new match' : 'Deal the cards'} <span aria-hidden="true">↗</span>
           </button>
@@ -615,7 +672,7 @@ function SetupScreen({
           <span className="tiny-suit" aria-hidden="true">✳</span>
           <span>4 players&nbsp; · &nbsp;Solo vs bots&nbsp; · &nbsp;No account needed</span>
         </div>
-        <RulesSection destroyCardMode={destroyCardMode} virusMovementMode={virusMovementMode} />
+        <RulesSection destroyCardMode={destroyCardMode} virusAbilitiesEnabled={virusAbilitiesEnabled} virusMovementMode={virusMovementMode} />
       </section>
     </main>
   )
@@ -658,6 +715,7 @@ interface GameScreenProps {
   onToggleLog: () => void
   onEditPlayers: () => void
   onPlayCard: (cardId: string) => void
+  onUseVirusAbility: (targetVirusId?: string) => void
   onSetJokerSide: (side: 'left' | 'right') => void
 }
 
@@ -679,9 +737,13 @@ function GameScreen({
   onToggleLog,
   onEditPlayers,
   onPlayCard,
+  onUseVirusAbility,
   onSetJokerSide,
 }: GameScreenProps) {
   const hand = game.hands[player.id]
+  const abilityTargets = getVirusAbilityTargets(game)
+  const mayUseAbility = canUseVirusAbility(game, player.id)
+  const roundAbility = game.roundVirusAbility
   const avatarVariant = researcherVariantFor(game.players, player)
   const hasPositionedSpecial = hand.some((item) =>
     item.kind === 'joker' || item.kind === 'destroy',
@@ -823,6 +885,55 @@ function GameScreen({
             <div className="hand-status"><span /> {isMyTurn ? 'Choose a card to play' : `${findPlayer(game.players, game.currentPlayerId).name} is thinking…`}</div>
           </div>
 
+          {game.virusAbilitiesEnabled && roundAbility && (
+            <section className="virus-ability-panel" aria-label="Round Virus ability">
+              <span className="section-kicker">SHARED ROUND ABILITY</span>
+              <h3>{VIRUS_ABILITY_LABELS[roundAbility]}</h3>
+              <p>{VIRUS_ABILITY_DESCRIPTIONS[roundAbility]}</p>
+              <p className="hand-note">Use once on your turn per trick if you have an Active Virus. The leftmost Active Virus becomes Dormant in place.</p>
+              {game.pendingAbilityDestroyPlayerId === player.id && (
+                <p className="hand-note">Your card this turn will be destroyed when you play it.</p>
+              )}
+              {isMyTurn && (
+                mayUseAbility
+                  ? roundAbility === 'reset-virus' || roundAbility === 'expose-virus'
+                    ? (
+                      <div className="joker-targets" aria-label="Choose an opponent Virus">
+                        {abilityTargets.map((virus) => {
+                          const owner = findPlayer(game.players, virus.ownerId)
+                          const status = virus.active ? 'Active' : 'Dormant'
+                          return (
+                            <button
+                              aria-label={`${VIRUS_ABILITY_LABELS[roundAbility]}: ${owner.name}'s ${status} Virus`}
+                              className="joker-target destroy-target"
+                              key={virus.id}
+                              onClick={() => onUseVirusAbility(virus.id)}
+                              type="button"
+                            >
+                              <span>{status === 'Active' ? 'A' : 'D'}</span>
+                              <small>{owner.name}</small>
+                            </button>
+                          )
+                        })}
+                        {abilityTargets.length === 0 && <p className="hand-note">No opponent Viruses to target.</p>}
+                      </div>
+                    )
+                    : (
+                      <button className="virus-ability-use" onClick={() => onUseVirusAbility()} type="button">
+                        Use ability
+                      </button>
+                    )
+                  : (
+                    <p className="hand-note">
+                      {game.abilityUsedPlayerIds.includes(player.id)
+                        ? 'You already used this ability this trick.'
+                        : 'You need an Active Virus to use this ability.'}
+                    </p>
+                  )
+              )}
+            </section>
+          )}
+
           {isMyTurn && hasPositionedSpecial && !game.jokerSideLockedByPlayer[player.id] && (
             <div
               className="joker-position-control"
@@ -876,7 +987,7 @@ function GameScreen({
         </section>
         )}
       </GameLayout>
-      <RulesSection destroyCardMode={game.destroyCardMode} virusMovementMode={game.virusMovementMode} />
+      <RulesSection destroyCardMode={game.destroyCardMode} virusAbilitiesEnabled={game.virusAbilitiesEnabled} virusMovementMode={game.virusMovementMode} />
     </main>
   )
 }
@@ -1404,7 +1515,7 @@ function TrickResult({ game }: { game: GameState }) {
     <div className={`trick-result ${outcome.canceled ? 'trick-result--canceled' : ''}`} role="status">
       {outcome.canceled
         ? 'Trick canceled — no winner.'
-        : `${findPlayer(game.players, outcome.winnerId ?? '').name} wins · ${outcome.highestValue} high / ${outcome.lowestValue} low`}
+        : `${findPlayer(game.players, outcome.winnerId ?? '').name} wins · ${outcome.highestValue} high / ${outcome.lowestValue} low${outcome.hierarchyReversed ? ' · reversed' : ''}`}
       {outcome.exposedPlayerIds.length > 0 && (
         <span>
           {' '}Virus exposed: {outcome.exposedPlayerIds.map((id) => findPlayer(game.players, id).name).join(', ')}
@@ -1638,7 +1749,7 @@ function RoundCompleteScreen({
         <button className="primary-button" onClick={onNextRound} type="button">
           Deal round {game.roundNumber + 1}<span aria-hidden="true">→</span>
         </button>
-        <RulesSection destroyCardMode={game.destroyCardMode} virusMovementMode={game.virusMovementMode} />
+        <RulesSection destroyCardMode={game.destroyCardMode} virusAbilitiesEnabled={game.virusAbilitiesEnabled} virusMovementMode={game.virusMovementMode} />
       </div>
     </main>
   )
@@ -1676,7 +1787,7 @@ function GameOverScreen({
           <button className="primary-button" onClick={onNewGame} type="button">
             Play again<span aria-hidden="true">↗</span>
           </button>
-          <RulesSection destroyCardMode={game.destroyCardMode} virusMovementMode={game.virusMovementMode} />
+          <RulesSection destroyCardMode={game.destroyCardMode} virusAbilitiesEnabled={game.virusAbilitiesEnabled} virusMovementMode={game.virusMovementMode} />
         </div>
       </GameLayout>
     </main>

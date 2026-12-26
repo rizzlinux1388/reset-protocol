@@ -778,6 +778,55 @@
   text-align: center;
 }
 
+.virus-ability-panel {
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+  margin: 18px 0;
+  padding: 14px;
+  border: 1px solid #d9e2d5;
+  border-radius: 8px;
+  background: #f5f7f0;
+}
+
+.virus-ability-panel h3,
+.virus-ability-panel p {
+  margin: 0;
+}
+
+.virus-ability-panel h3 {
+  color: #2e503d;
+  font-family: var(--serif);
+  font-size: 16px;
+}
+
+.virus-ability-panel > p {
+  color: #73796e;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.virus-ability-panel .hand-note {
+  text-align: left;
+}
+
+.virus-ability-use {
+  min-height: 36px;
+  padding: 0 13px;
+  border: 1px solid #9cae98;
+  border-radius: 6px;
+  background: #e8eee3;
+  color: #2e503d;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.virus-ability-use:hover {
+  background: #dce7d6;
+}
+
 .rules-notice {
   display: flex;
   align-items: center;

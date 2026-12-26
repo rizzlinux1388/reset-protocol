@@ -3,9 +3,11 @@ import type { VirusMovementMode } from './game/types'
 export function RulesSection({
   virusMovementMode,
   destroyCardMode = false,
+  virusAbilitiesEnabled = false,
 }: {
   virusMovementMode: VirusMovementMode
   destroyCardMode?: boolean
+  virusAbilitiesEnabled?: boolean
 }) {
   const movementMode = virusMovementMode === 'all'
     ? 'All moves the leftmost uninterrupted group together.'
@@ -18,6 +20,7 @@ export function RulesSection({
         <span className="rules-mode-summary">
           Virus movement: {virusMovementMode === 'all' ? 'All eligible Viruses' : 'One Virus'}
           {destroyCardMode ? ' · Destroy card: On' : ''}
+          {virusAbilitiesEnabled ? ' · Virus abilities: On' : ''}
         </span>
       </summary>
       <div className="rules-section-content">
@@ -103,6 +106,23 @@ export function RulesSection({
             Check wins after each complete trick. Trick wins and quiet streaks carry across rounds.
           </p>
         </section>
+
+        {virusAbilitiesEnabled && (
+          <section>
+            <h3>Optional Virus abilities</h3>
+            <p>
+              One ability is randomly shared by everyone each round. On your turn, if you have an
+              Active Virus, you may use it once per trick. The leftmost Active Virus becomes Dormant
+              in place as the cost.
+            </p>
+            <ul>
+              <li>Reverse hierarchy: 0 is highest; this also reverses the Virus-transfer target.</li>
+              <li>Reset an opponent’s Virus to the far right without changing its Active/Dormant state.</li>
+              <li>Expose any opponent’s Virus by moving it to the far left; Dormant Viruses become Active.</li>
+              <li>Destroy your own card as you play it; it has no effect on the trick.</li>
+            </ul>
+          </section>
+        )}
       </div>
     </details>
   )

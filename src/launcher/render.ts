@@ -1,5 +1,5 @@
-import { getDestroyTargets, getJokerCopyTargets, getPlayableCards } from '../game/engine'
-import type { GameState, HandItem, Player, PlayCard, VirusMovementMode } from '../game/types'
+import { canUseVirusAbility, getDestroyTargets, getJokerCopyTargets, getPlayableCards, getVirusAbilityTargets } from '../game/engine'
+import type { GameState, HandItem, Player, PlayCard, VirusAbilityId, VirusMovementMode } from '../game/types'
 import { formatVirusEvent } from '../game/virus-log'
 import { SPECIMENS, specimenFormForId, specimenLabel } from '../specimens'
 
@@ -12,6 +12,7 @@ export interface LauncherSettings {
   difficulty: LauncherDifficulty
   movement: VirusMovementMode
   destroy: boolean
+  virusAbilities: boolean
   theme: LauncherTheme
 }
 
@@ -137,9 +138,18 @@ const RULE_PAGES = [
       'Before your first play of a round, place your Joker (and Destroy card, if enabled) to the left or right of your number cards. Numbers stay low-to-high; Viruses stay to the right.',
       'If number cards sit between your Viruses, play those first. Otherwise, play to the right of your rightmost Virus; if there are no cards there, any card is legal.',
       'A round lasts as many tricks as the smallest play-card hand. Canceled tricks count. Play cards are reshuffled between rounds; Viruses, trick wins, and quiet streaks carry over.',
+      'Optional Virus Abilities mode gives everyone one randomly shared ability each round. Use it once per trick on your turn if you have an Active Virus; your leftmost Active Virus becomes Dormant in place.',
+      'Abilities: reverse hierarchy (0 highest), reset an opponent Virus to the right, expose any opponent Virus, or destroy your own play.',
     ],
   },
 ]
+
+const VIRUS_ABILITY_LABELS: Record<VirusAbilityId, string> = {
+  'reverse-hierarchy': 'REVERSE HIERARCHY',
+  'reset-virus': 'RESET AN OPPONENT VIRUS',
+  'expose-virus': 'EXPOSE AN OPPONENT VIRUS',
+  'destroy-own-play': 'DESTROY YOUR OWN PLAY',
+}
 
 function palette(theme: LauncherTheme): Palette {
   return PALETTES[theme]
@@ -337,7 +347,11 @@ function setupScreen(
   text(ctx, 'DESTROY CARD', 330, 286, 10, p.muted, 700)
   button(ctx, controls, view, p, 'destroy-off', 'OFF', 330, 295, 62, 29, 'destroy:off', !view.settings.destroy)
   button(ctx, controls, view, p, 'destroy-on', 'ON', 398, 295, 62, 29, 'destroy:on', view.settings.destroy)
-  wrapText(ctx, 'Replaces one 0; remove an opponent play from a trick.', 330, 341, 258, 13, p.muted, 10)
+  wrapText(ctx, 'Replaces one 0; remove an opponent play.', 330, 341, 128, 13, p.muted, 9)
+  text(ctx, 'VIRUS ABILITIES', 470, 286, 10, p.muted, 700)
+  button(ctx, controls, view, p, 'abilities-off', 'OFF', 470, 295, 58, 29, 'abilities:off', !view.settings.virusAbilities)
+  button(ctx, controls, view, p, 'abilities-on', 'ON', 532, 295, 58, 29, 'abilities:on', view.settings.virusAbilities)
+  wrapText(ctx, 'One random shared ability each round.', 470, 341, 128, 13, p.muted, 9)
 
   text(
     ctx,
@@ -434,6 +448,10 @@ function scoreLine(game: GameState, player: Player): string {
   return `${game.trickWins[player.id] ?? 0} tricks  ·  ${viruses.length} viruses  ·  ${game.quietTrickStreaks[player.id] ?? 0}/10 quiet`
 }
 
+function abilityLabel(ability: VirusAbilityId): string {
+  return VIRUS_ABILITY_LABELS[ability]
+}
+
 function addGameControls(
   ctx: CanvasRenderingContext2D,
   view: LauncherView,
@@ -452,6 +470,41 @@ function addGameControls(
     if (hasSpecial && !game.jokerSideLockedByPlayer[playerId]) {
       button(ctx, controls, view, p, 'joker-left', 'SPECIAL LEFT', 30, 277, 112, 28, 'joker:left', game.jokerSideByPlayer[playerId] === 'left')
       button(ctx, controls, view, p, 'joker-right', 'SPECIAL RIGHT', 148, 277, 124, 28, 'joker:right', game.jokerSideByPlayer[playerId] === 'right')
+    }
+  }
+
+  if (humanTurn && game.virusAbilitiesEnabled && game.roundVirusAbility) {
+    text(ctx, `ROUND ABILITY · ${abilityLabel(game.roundVirusAbility)}`, 320, 298, 9, p.accentDark, 700, 'center')
+    if (canUseVirusAbility(game, playerId)) {
+      if (game.roundVirusAbility === 'reset-virus' || game.roundVirusAbility === 'expose-virus') {
+        text(ctx, 'Choose an opponent Virus', 320, 313, 8, p.muted, 500, 'center')
+        const targets = getVirusAbilityTargets(game)
+        targets.forEach((virus, index) => {
+          const label = `${playerName(game.players, virus.ownerId)} · ${virus.active ? 'ACTIVE' : 'DORMANT'}`
+          button(
+            ctx,
+            controls,
+            view,
+            p,
+            `ability-target-${virus.id}`,
+            label,
+            22 + index * 150,
+            320,
+            142,
+            31,
+            `ability-target:${virus.id}`,
+          )
+        })
+        if (targets.length === 0) text(ctx, 'No opponent Viruses to target.', 320, 338, 8, p.muted, 500, 'center')
+      } else {
+        const label = game.roundVirusAbility === 'destroy-own-play' ? 'USE & DESTROY PLAY' : 'USE ABILITY'
+        button(ctx, controls, view, p, 'ability-use', label, 242, 307, 156, 31, 'ability:use')
+      }
+    } else {
+      const status = game.abilityUsedPlayerIds.includes(playerId)
+        ? 'Already used this trick.'
+        : 'Need an Active Virus to use it.'
+      text(ctx, status, 320, 316, 8, p.muted, 500, 'center')
     }
   }
 
@@ -523,6 +576,9 @@ function gameScreen(
   text(ctx, title, 24, 82, 19, p.ink, 700)
   text(ctx, 'Y / △  HAND MAP', 616, 82, 8, p.accentDark, 700, 'right')
   text(ctx, `${game.totalTricksPlayed} total tricks`, 616, 61, 9, p.muted, 500, 'right')
+  if (game.virusAbilitiesEnabled && game.roundVirusAbility) {
+    text(ctx, `SHARED ABILITY · ${abilityLabel(game.roundVirusAbility)}`, 320, 151, 8, p.accentDark, 700, 'center')
+  }
 
   const opponents = game.players.slice(1)
   const trickPlayerIds = new Set(game.trick.map((play) => play.playerId))
@@ -559,7 +615,7 @@ function gameScreen(
     const outcome = game.lastOutcome
     let resultText = outcome.canceled
       ? 'Trick canceled — no winner.'
-      : `${playerName(game.players, outcome.winnerId)} wins · ${outcome.highestValue} high / ${outcome.lowestValue} low`
+      : `${playerName(game.players, outcome.winnerId)} wins · ${outcome.highestValue} high / ${outcome.lowestValue} low${outcome.hierarchyReversed ? ' · REVERSED' : ''}`
     if (outcome.exposedPlayerIds.length) {
       resultText += ` · Exposed: ${outcome.exposedPlayerIds.map((id) => playerName(game.players, id)).join(', ')}`
     }

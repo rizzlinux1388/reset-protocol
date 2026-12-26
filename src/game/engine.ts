@@ -10,6 +10,7 @@ import type {
   PlayCard,
   TrickOutcome,
   TrickPlay,
+  VirusAbilityId,
   VirusCard,
   VirusMovementMode,
   VirusEvent,
@@ -21,6 +22,17 @@ export type RandomSource = () => number
 const PLAYER_COUNT = 4
 const HAND_SIZE = 8
 const VIRUS_COUNT = 4
+const VIRUS_ABILITIES: VirusAbilityId[] = [
+  'reverse-hierarchy',
+  'reset-virus',
+  'expose-virus',
+  'destroy-own-play',
+]
+
+function chooseRoundVirusAbility(random: RandomSource): VirusAbilityId {
+  const index = Math.floor(Math.max(0, Math.min(0.999999999, random())) * VIRUS_ABILITIES.length)
+  return VIRUS_ABILITIES[index]
+}
 
 function addLog(
   state: GameState,
@@ -169,6 +181,8 @@ export function createNewGame(
     players: [...players],
     virusMovementMode: options.virusMovementMode ?? 'all',
     destroyCardMode,
+    virusAbilitiesEnabled: options.virusAbilitiesEnabled ?? false,
+    roundVirusAbility: options.virusAbilitiesEnabled ? chooseRoundVirusAbility(random) : null,
     hands: dealt.hands,
     jokerSideByPlayer,
     jokerSideLockedByPlayer,
@@ -186,6 +200,10 @@ export function createNewGame(
     phase: 'handoff',
     trickStartVirusIds: [],
     trickStartVirusCounts: Object.fromEntries(players.map((player) => [player.id, 0])),
+    trickStartCaptured: false,
+    trickHierarchyReversed: false,
+    abilityUsedPlayerIds: [],
+    pendingAbilityDestroyPlayerId: null,
     pendingJokerPlayIds: [],
     jokerChooserIndex: 0,
     lastOutcome: null,
@@ -253,6 +271,105 @@ function snapshotTrickStart(state: GameState): Pick<GameState, 'trickStartVirusI
   return { trickStartVirusIds: virusIds, trickStartVirusCounts: counts }
 }
 
+export function canUseVirusAbility(state: GameState, playerId: PlayerId): boolean {
+  return state.virusAbilitiesEnabled
+    && state.phase === 'playing'
+    && state.currentPlayerId === playerId
+    && state.roundVirusAbility !== null
+    && !state.abilityUsedPlayerIds.includes(playerId)
+    && !state.trick.some((play) => play.playerId === playerId)
+    && state.hands[playerId]?.some((item) => item.kind === 'virus' && item.active) === true
+}
+
+export function getVirusAbilityTargets(state: GameState): VirusCard[] {
+  if (
+    !canUseVirusAbility(state, state.currentPlayerId)
+    || (state.roundVirusAbility !== 'reset-virus' && state.roundVirusAbility !== 'expose-virus')
+  ) return []
+  return state.players
+    .filter((player) => player.id !== state.currentPlayerId)
+    .flatMap((player) =>
+      state.hands[player.id].filter((item): item is VirusCard => item.kind === 'virus'),
+    )
+}
+
+export function activateVirusAbility(state: GameState, targetVirusId?: string): GameState {
+  if (!canUseVirusAbility(state, state.currentPlayerId)) {
+    throw new Error('You can only use the round ability on your turn while you have an Active Virus.')
+  }
+  const ability = state.roundVirusAbility
+  if (!ability) throw new Error('There is no Virus ability active this round.')
+  const needsTarget = ability === 'reset-virus' || ability === 'expose-virus'
+  if (needsTarget && !targetVirusId) throw new Error('Choose an opponent’s Virus for this ability.')
+  if (!needsTarget && targetVirusId) throw new Error('This Virus ability does not take a target.')
+
+  const target = targetVirusId
+    ? getVirusAbilityTargets(state).find((virus) => virus.id === targetVirusId)
+    : undefined
+  if (needsTarget && !target) throw new Error('Choose a Virus in another player’s hand.')
+
+  const started = state.trickStartCaptured
+    ? state
+    : {
+        ...state,
+        ...snapshotTrickStart(state),
+        trickStartCaptured: true,
+      }
+  const playerId = state.currentPlayerId
+  const hand = [...started.hands[playerId]]
+  const costIndex = hand.findIndex((item) => item.kind === 'virus' && item.active)
+  const costVirus = hand[costIndex]
+  if (costIndex < 0 || costVirus?.kind !== 'virus') {
+    throw new Error('Using a Virus ability requires an Active Virus.')
+  }
+  hand[costIndex] = { ...costVirus, active: false }
+
+  let hands = { ...started.hands, [playerId]: hand }
+  let trickStartVirusIds = started.trickStartVirusIds.filter(
+    (entry) => entry.virusId !== costVirus.id,
+  )
+  let trickHierarchyReversed = started.trickHierarchyReversed
+  let pendingAbilityDestroyPlayerId = started.pendingAbilityDestroyPlayerId
+  let effectText: string
+
+  if (ability === 'reverse-hierarchy') {
+    trickHierarchyReversed = true
+    effectText = 'reversed the trick hierarchy (0 is highest)'
+  } else if (ability === 'reset-virus' && target) {
+    const targetHand = [...hands[target.ownerId]]
+    const targetIndex = targetHand.findIndex((item) => item.id === target.id)
+    const [virus] = targetHand.splice(targetIndex, 1)
+    if (virus?.kind !== 'virus') throw new Error('The target Virus is no longer in that hand.')
+    targetHand.push(virus)
+    hands = { ...hands, [target.ownerId]: targetHand }
+    trickStartVirusIds = trickStartVirusIds.filter((entry) => entry.virusId !== virus.id)
+    effectText = `reset ${playerName(started, target.ownerId)}’s Virus to the right`
+  } else if (ability === 'expose-virus' && target) {
+    const targetHand = [...hands[target.ownerId]]
+    const targetIndex = targetHand.findIndex((item) => item.id === target.id)
+    const [virus] = targetHand.splice(targetIndex, 1)
+    if (virus?.kind !== 'virus') throw new Error('The target Virus is no longer in that hand.')
+    targetHand.unshift({ ...virus, active: true })
+    hands = { ...hands, [target.ownerId]: targetHand }
+    effectText = `exposed ${playerName(started, target.ownerId)}’s Virus`
+  } else {
+    pendingAbilityDestroyPlayerId = playerId
+    effectText = 'will destroy their own play'
+  }
+
+  return {
+    ...started,
+    hands,
+    trickStartVirusIds,
+    trickHierarchyReversed,
+    abilityUsedPlayerIds: [...started.abilityUsedPlayerIds, playerId],
+    pendingAbilityDestroyPlayerId,
+    log: addLog(started, 'ability', [
+      `${playerName(started, playerId)} used the round ability and spent their leftmost Active Virus; they ${effectText}.`,
+    ]),
+  }
+}
+
 export function revealTurn(state: GameState): GameState {
   if (state.phase !== 'handoff') throw new Error('The next player is not waiting at the handoff screen.')
   return { ...state, phase: 'playing' }
@@ -299,15 +416,21 @@ export function playCard(state: GameState, cardId: string): GameState {
   const nextHand = [...hand]
   nextHand.splice(cardIndex, 1)
 
-  const trickStart = state.trick.length === 0 ? snapshotTrickStart(state) : {
+  const trickStart = !state.trickStartCaptured ? {
+    ...snapshotTrickStart(state),
+    trickStartCaptured: true,
+  } : {
     trickStartVirusIds: state.trickStartVirusIds,
     trickStartVirusCounts: state.trickStartVirusCounts,
+    trickStartCaptured: true,
   }
+  const destroyedByAbility = state.pendingAbilityDestroyPlayerId === state.currentPlayerId
   const nextState: GameState = {
     ...state,
     hands: { ...state.hands, [state.currentPlayerId]: nextHand },
     jokerSideLockedByPlayer: { ...state.jokerSideLockedByPlayer, [state.currentPlayerId]: true },
-    trick: [...state.trick, { playerId: state.currentPlayerId, card }],
+    trick: [...state.trick, { playerId: state.currentPlayerId, card, ...(destroyedByAbility ? { destroyed: true } : {}) }],
+    pendingAbilityDestroyPlayerId: null,
     log: addLog(state, 'play', [
       `${playerName(state, state.currentPlayerId)} played ${
         card.kind === 'number' ? card.value : card.kind === 'joker' ? 'a Joker' : 'the Destroy card'
@@ -324,7 +447,7 @@ export function playCard(state: GameState, cardId: string): GameState {
     }
   }
 
-  const destroyPlay = nextState.trick.find((play) => play.card.kind === 'destroy')
+  const destroyPlay = nextState.trick.find((play) => !play.destroyed && play.card.kind === 'destroy')
   if (destroyPlay && getDestroyTargetsFor(nextState, destroyPlay.playerId).length > 0) {
     return {
       ...nextState,
@@ -346,7 +469,7 @@ function getDestroyTargetsFor(state: GameState, destroyerId: PlayerId): TrickPla
 
 export function getDestroyTargets(state: GameState): TrickPlay[] {
   if (state.phase !== 'destroy-choice') return []
-  const destroyer = state.trick.find((play) => play.card.kind === 'destroy')
+  const destroyer = state.trick.find((play) => !play.destroyed && play.card.kind === 'destroy')
   return destroyer ? getDestroyTargetsFor(state, destroyer.playerId) : []
 }
 
@@ -534,7 +657,7 @@ function moveVirusToRight(
   const [virus] = hand.splice(index, 1)
   if (virus.kind !== 'virus') return null
   const toIndex = hand.length
-  hand.push({ ...virus, active: true })
+  hand.push(virus)
   hands[ownerId] = hand
   return { fromIndex: index, toIndex }
 }
@@ -623,10 +746,14 @@ function resolveCompletedTrick(state: GameState): GameState {
   let lowestPlayerId: PlayerId | null = null
   if (!fullyCanceled) {
     const highest = validPlays.reduce((best, candidate) =>
-      candidate.value > best.value ? candidate : best,
+      state.trickHierarchyReversed
+        ? candidate.value < best.value ? candidate : best
+        : candidate.value > best.value ? candidate : best,
     )
     const lowest = validPlays.reduce((best, candidate) =>
-      candidate.value < best.value ? candidate : best,
+      state.trickHierarchyReversed
+        ? candidate.value > best.value ? candidate : best
+        : candidate.value < best.value ? candidate : best,
     )
     winnerId = highest.play.playerId
     highestValue = highest.value
@@ -700,6 +827,7 @@ function resolveCompletedTrick(state: GameState): GameState {
     winnerId,
     highestValue,
     lowestValue,
+    hierarchyReversed: state.trickHierarchyReversed,
     canceled: fullyCanceled,
     exposedPlayerIds,
     canceledPlayerIds: state.trick
@@ -720,7 +848,7 @@ function resolveCompletedTrick(state: GameState): GameState {
     [
       fullyCanceled
         ? 'Trick canceled — no winner.'
-        : `${name(winnerId ?? '')} wins the trick (high ${highestValue}, low ${lowestValue}).`,
+        : `${name(winnerId ?? '')} wins the trick (high ${highestValue}, low ${lowestValue}${state.trickHierarchyReversed ? ', reversed' : ''}).`,
     ],
     trickNumber,
   )
@@ -749,6 +877,10 @@ function resolveCompletedTrick(state: GameState): GameState {
     phase: 'handoff',
     trickStartVirusIds: [],
     trickStartVirusCounts: Object.fromEntries(state.players.map((player) => [player.id, 0])),
+    trickStartCaptured: false,
+    trickHierarchyReversed: false,
+    abilityUsedPlayerIds: [],
+    pendingAbilityDestroyPlayerId: null,
     pendingJokerPlayIds: [],
     jokerChooserIndex: 0,
     lastOutcome: outcome,
@@ -812,6 +944,7 @@ export function startNextRound(state: GameState, random: RandomSource = Math.ran
   return {
     ...state,
     hands: dealt.hands,
+    roundVirusAbility: state.virusAbilitiesEnabled ? chooseRoundVirusAbility(random) : null,
     jokerSideLockedByPlayer: Object.fromEntries(
       state.players.map((player) => [player.id, false]),
     ),
@@ -825,6 +958,10 @@ export function startNextRound(state: GameState, random: RandomSource = Math.ran
     phase: 'handoff',
     trickStartVirusIds: [],
     trickStartVirusCounts: Object.fromEntries(state.players.map((player) => [player.id, 0])),
+    trickStartCaptured: false,
+    trickHierarchyReversed: false,
+    abilityUsedPlayerIds: [],
+    pendingAbilityDestroyPlayerId: null,
     pendingJokerPlayIds: [],
     jokerChooserIndex: 0,
     lastOutcome: null,

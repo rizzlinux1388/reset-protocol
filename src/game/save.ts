@@ -1,4 +1,4 @@
-import type { GameState, HandItem, Player, PlayCard, TrickOutcome, TrickPlay, VirusEvent } from './types'
+import type { GameState, HandItem, Player, PlayCard, TrickOutcome, TrickPlay, VirusAbilityId, VirusEvent } from './types'
 
 export type SaveDifficulty = 'easy' | 'normal' | 'hard'
 
@@ -43,6 +43,13 @@ function isInteger(value: unknown): value is number {
 
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(isString)
+}
+
+function isVirusAbilityId(value: unknown): value is VirusAbilityId {
+  return value === 'reverse-hierarchy'
+    || value === 'reset-virus'
+    || value === 'expose-virus'
+    || value === 'destroy-own-play'
 }
 
 function isPlayer(value: unknown): value is Player {
@@ -127,6 +134,7 @@ function isTrickOutcome(value: unknown): value is TrickOutcome {
   return isNullableString(value.winnerId)
     && isNullableNumber(value.highestValue)
     && isNullableNumber(value.lowestValue)
+    && typeof value.hierarchyReversed === 'boolean'
     && typeof value.canceled === 'boolean'
     && isStringArray(value.exposedPlayerIds)
     && isStringArray(value.canceledPlayerIds)
@@ -158,10 +166,14 @@ function isGameState(value: unknown): value is GameState {
     'virus-move',
     'virus-transfer',
     'virus-reset',
+    'ability',
     'round',
   ])
   return (virusMovementMode === 'all' || virusMovementMode === 'one')
     && typeof value.destroyCardMode === 'boolean'
+    && typeof value.virusAbilitiesEnabled === 'boolean'
+    && (value.roundVirusAbility === null || isVirusAbilityId(value.roundVirusAbility))
+    && (value.virusAbilitiesEnabled ? value.roundVirusAbility !== null : value.roundVirusAbility === null)
     && hasKeysForPlayers(hands, playerIds)
     && Object.values(hands).every((hand) =>
       Array.isArray(hand) && hand.every(isHandItem),
@@ -195,6 +207,12 @@ function isGameState(value: unknown): value is GameState {
     )
     && hasKeysForPlayers(value.trickStartVirusCounts, playerIds)
     && isNumberRecord(value.trickStartVirusCounts)
+    && typeof value.trickStartCaptured === 'boolean'
+    && typeof value.trickHierarchyReversed === 'boolean'
+    && isStringArray(value.abilityUsedPlayerIds)
+    && value.abilityUsedPlayerIds.every((id) => playerIds.includes(id))
+    && (value.pendingAbilityDestroyPlayerId === null
+      || (isString(value.pendingAbilityDestroyPlayerId) && playerIds.includes(value.pendingAbilityDestroyPlayerId)))
     && isStringArray(value.pendingJokerPlayIds)
     && isInteger(value.jokerChooserIndex)
     && (value.lastOutcome === null || isTrickOutcome(value.lastOutcome))
@@ -211,6 +229,31 @@ function isGameState(value: unknown): value is GameState {
       && validLogKinds.has(entry.kind)
       && isString(entry.text),
     )
+}
+
+function normalizeGameState(value: unknown): GameState | null {
+  if (!isRecord(value)) return null
+  const oldOutcome = value.lastOutcome
+  const lastOutcome = isRecord(oldOutcome) && typeof oldOutcome.hierarchyReversed !== 'boolean'
+    ? { ...oldOutcome, hierarchyReversed: false }
+    : oldOutcome
+  const game = {
+    ...value,
+    virusAbilitiesEnabled: value.virusAbilitiesEnabled === undefined ? false : value.virusAbilitiesEnabled,
+    roundVirusAbility: value.roundVirusAbility === undefined ? null : value.roundVirusAbility,
+    trickStartCaptured: value.trickStartCaptured !== undefined
+      ? value.trickStartCaptured
+      : Array.isArray(value.trick) && value.trick.length > 0,
+    trickHierarchyReversed: value.trickHierarchyReversed !== undefined
+      ? value.trickHierarchyReversed
+      : false,
+    abilityUsedPlayerIds: value.abilityUsedPlayerIds === undefined ? [] : value.abilityUsedPlayerIds,
+    pendingAbilityDestroyPlayerId: value.pendingAbilityDestroyPlayerId === undefined
+      ? null
+      : value.pendingAbilityDestroyPlayerId,
+    lastOutcome,
+  }
+  return isGameState(game) ? game : null
 }
 
 function isMatchSave(value: unknown): value is MatchSave {
@@ -253,10 +296,15 @@ export function readMatchSave(storage?: SaveStorage): SaveReadResult {
   } catch {
     return { status: 'invalid', message: 'The saved match is not valid JSON.' }
   }
-  if (!isMatchSave(parsed)) {
+  if (!isRecord(parsed) || parsed.version !== 1) {
     return { status: 'invalid', message: 'The saved match is incomplete or from an unsupported version.' }
   }
-  return { status: 'saved', save: parsed }
+  const game = normalizeGameState(parsed.game)
+  const migrated = game ? { ...parsed, game } : null
+  if (!migrated || !isMatchSave(migrated)) {
+    return { status: 'invalid', message: 'The saved match is incomplete or from an unsupported version.' }
+  }
+  return { status: 'saved', save: migrated }
 }
 
 export function writeMatchSave(
