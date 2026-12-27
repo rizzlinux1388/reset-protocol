@@ -34,10 +34,12 @@ export function SpecimenArtwork({ form, active }: { form: SpecimenForm; active: 
 
       {active ? (
         <g>
-          <ellipse cx="108" cy="96" rx="7" ry="9" fill="#f3ead4" stroke="#493c2b" strokeWidth="2" />
-          <ellipse cx="131" cy="96" rx="7" ry="9" fill="#f3ead4" stroke="#493c2b" strokeWidth="2" />
-          <circle cx="110" cy="96" r="2.8" fill="#302e29" />
-          <circle cx="133" cy="96" r="2.8" fill="#302e29" />
+          <g className="specimen-eyes">
+            <ellipse cx="108" cy="96" rx="7" ry="9" fill="#f3ead4" stroke="#493c2b" strokeWidth="2" />
+            <ellipse cx="131" cy="96" rx="7" ry="9" fill="#f3ead4" stroke="#493c2b" strokeWidth="2" />
+            <circle cx="110" cy="96" r="2.8" fill="#302e29" />
+            <circle cx="133" cy="96" r="2.8" fill="#302e29" />
+          </g>
           <path d="M108 112q11 10 23 0" fill="none" stroke="#493c2b" strokeLinecap="round" strokeWidth="2.8" />
         </g>
       ) : (

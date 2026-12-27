@@ -18,6 +18,8 @@ import {
 } from './game/engine'
 import { readMatchSave, writeMatchSave } from './game/save'
 import type { MatchSave, SaveReadResult } from './game/save'
+import { appendReplayFrame, createReplayHistory, gameAtReplayFrame } from './game/replay'
+import type { ReplayHistory } from './game/replay'
 import type {
   GameState,
   LogEntry,
@@ -239,6 +241,9 @@ function App() {
   const [destroyCardMode, setDestroyCardMode] = useState(false)
   const [virusAbilitiesEnabled, setVirusAbilitiesEnabled] = useState(false)
   const [game, setGame] = useState<GameState | null>(null)
+  const [replayHistory, setReplayHistory] = useState<ReplayHistory | null>(null)
+  const [replayIndex, setReplayIndex] = useState<number | null>(null)
+  const [replayPlaying, setReplayPlaying] = useState(false)
   const [seenTrick, setSeenTrick] = useState(0)
   const [logOpen, setLogOpen] = useState(true)
   const [theme, setTheme] = useState<ThemeId>(loadTheme)
@@ -261,16 +266,19 @@ function App() {
       seenTrick,
       difficulty,
       specimenAssignments,
+      ...(replayHistory ? { replayHistory } : {}),
     })
     if (result.status === 'unavailable' || saveState.status !== 'saved') {
       // Sync the resume UI with storage and surface write failures immediately.
       // eslint-disable-next-line react/set-state-in-effect
       setSaveState(result)
     }
-  }, [game, seenTrick, difficulty, specimenAssignments, saveState.status])
+  }, [game, seenTrick, difficulty, specimenAssignments, replayHistory, saveState.status])
 
   function startGame() {
     setSeenTrick(0)
+    setReplayIndex(null)
+    setReplayPlaying(false)
     const newGame = createNewGame(makePlayers(humanName), Math.random, {
       virusMovementMode,
       destroyCardMode,
@@ -282,6 +290,7 @@ function App() {
         .map((virus) => virus.id),
     )
     setSpecimenAssignments(createSpecimenAssignments(virusIds))
+    setReplayHistory(createReplayHistory(newGame))
     setGame(newGame)
   }
 
@@ -295,43 +304,76 @@ function App() {
     setVirusAbilitiesEnabled(save.game.virusAbilitiesEnabled)
     setSeenTrick(save.seenTrick)
     setSpecimenAssignments(specimenAssignmentsForSave(save))
+    setReplayHistory(save.replayHistory ?? createReplayHistory(save.game, 'Saved game checkpoint'))
+    setReplayIndex(null)
+    setReplayPlaying(false)
     setGame(save.game)
+  }
+
+  function recordGameStates(states: Array<{ game: GameState; label: string }>) {
+    const last = states.at(-1)
+    if (!last) throw new Error('A replay transition must include its resulting game state.')
+    setGame(last.game)
+    setReplayHistory((history) => states.reduce(
+      (nextHistory, state) => nextHistory
+        ? appendReplayFrame(nextHistory, state.game, state.label)
+        : createReplayHistory(state.game),
+      history,
+    ))
+  }
+
+  function recordGameState(next: GameState, label: string) {
+    recordGameStates([{ game: next, label }])
   }
 
   function returnToSetup() {
     setSaveState(readMatchSave())
+    setReplayIndex(null)
+    setReplayPlaying(false)
     setGame(null)
   }
 
   useEffect(() => {
-    if (!game || game.totalTricksPlayed > seenTrick) return
+    if (!game || replayIndex !== null || game.totalTricksPlayed > seenTrick) return
     const { phase, currentPlayerId } = game
     const isBot = currentPlayerId !== HUMAN_ID
     const bot = getBot(botNameFor(difficulty))
-    let advance: (() => GameState) | null = null
+    let advance: (() => Array<{ game: GameState; label: string }>) | null = null
     let delay = 0
+    let recordTransitions = true
 
     if (phase === 'handoff') {
-      advance = () => revealTurn(game)
+      advance = () => [{ game: revealTurn(game), label: 'Turn revealed' }]
+      recordTransitions = false
     } else if (phase === 'joker-handoff') {
-      advance = () => revealJokerChoice(game)
+      advance = () => [{ game: revealJokerChoice(game), label: 'Joker choice revealed' }]
+      recordTransitions = false
     } else if (phase === 'playing' && isBot) {
       delay = BOT_DELAY_MS
       advance = () => {
         let state = game
+        const transitions: Array<{ game: GameState; label: string }> = []
         const hasJoker = state.hands[currentPlayerId].some((item) => item.kind === 'joker')
         if (hasJoker && !state.jokerSideLockedByPlayer[currentPlayerId]) {
           const context = { state, playerId: currentPlayerId, random: Math.random }
-          state = setJokerSide(state, bot.chooseJokerSide(context))
+          const side = bot.chooseJokerSide(context)
+          state = setJokerSide(state, side)
+          transitions.push({ game: state, label: `${findPlayer(state.players, currentPlayerId).name} positioned a Joker ${side}` })
         }
         if (canUseVirusAbility(state, currentPlayerId)) {
           const abilityContext = { state, playerId: currentPlayerId, random: Math.random }
           const decision = bot.chooseVirusAbility(abilityContext, getVirusAbilityTargets(state))
-          if (decision.use) state = activateVirusAbility(state, decision.targetVirusId)
+          if (decision.use) {
+            state = activateVirusAbility(state, decision.targetVirusId)
+            transitions.push({ game: state, label: `${findPlayer(state.players, currentPlayerId).name} used a Virus ability` })
+          }
         }
         const context = { state, playerId: currentPlayerId, random: Math.random }
         const legal = getPlayableCards(state, currentPlayerId)
-        return playCard(state, bot.chooseCard({ ...context, state }, legal).id)
+        const card = bot.chooseCard({ ...context, state }, legal)
+        state = playCard(state, card.id)
+        transitions.push({ game: state, label: `${findPlayer(state.players, currentPlayerId).name} played ${card.kind === 'number' ? card.value : card.kind}` })
+        return transitions
       }
     } else if (phase === 'destroy-choice' && isBot) {
       delay = BOT_DELAY_MS
@@ -340,25 +382,46 @@ function App() {
           { state: game, playerId: currentPlayerId, random: Math.random },
           getDestroyTargets(game),
         )
-        return chooseDestroyTarget(game, target.card.id)
+        return [{
+          game: chooseDestroyTarget(game, target.card.id),
+          label: `${findPlayer(game.players, currentPlayerId).name} selected a Destroy target`,
+        }]
       }
     } else if (phase === 'joker-choice' && isBot) {
       delay = BOT_DELAY_MS
-      advance = () =>
-        chooseJokerCopy(
-          game,
-          bot.chooseJokerCopy(
-            { state: game, playerId: currentPlayerId, random: Math.random },
-            getJokerCopyTargets(game),
-          ),
+      advance = () => {
+        const value = bot.chooseJokerCopy(
+          { state: game, playerId: currentPlayerId, random: Math.random },
+          getJokerCopyTargets(game),
         )
+        return [{
+          game: chooseJokerCopy(game, value),
+          label: `${findPlayer(game.players, currentPlayerId).name} chose Joker copy ${value}`,
+        }]
+      }
     }
     if (!advance) return
 
     const run = advance
-    const timer = window.setTimeout(() => setGame(run()), delay)
+    const timer = window.setTimeout(() => {
+      const transitions = run()
+      if (recordTransitions) recordGameStates(transitions)
+      else setGame(transitions.at(-1)?.game ?? game)
+    }, delay)
     return () => window.clearTimeout(timer)
-  }, [game, seenTrick, difficulty])
+  }, [game, seenTrick, difficulty, replayIndex])
+
+  useEffect(() => {
+    if (!replayHistory || replayIndex === null || !replayPlaying) return
+    if (replayIndex >= replayHistory.frames.length - 1) return
+
+    const timer = window.setTimeout(() => {
+      const nextIndex = replayIndex + 1
+      setReplayIndex(nextIndex)
+      if (nextIndex >= replayHistory.frames.length - 1) setReplayPlaying(false)
+    }, 650)
+    return () => window.clearTimeout(timer)
+  }, [replayHistory, replayIndex, replayPlaying])
 
   if (!game) {
     return (
@@ -384,24 +447,33 @@ function App() {
     )
   }
 
-  const pendingOutcome =
-    game.lastOutcome && game.totalTricksPlayed > seenTrick ? game.lastOutcome : null
+  const isReplay = replayIndex !== null && replayHistory !== null
+  const displayedGame = isReplay && replayHistory
+    ? gameAtReplayFrame(replayHistory, replayIndex)
+    : game
+  const pendingOutcome = !isReplay && game.lastOutcome && game.totalTricksPlayed > seenTrick
+    ? game.lastOutcome
+    : null
 
-  if (!pendingOutcome && game.phase === 'round-complete') {
+  if (!isReplay && !pendingOutcome && game.phase === 'round-complete') {
     return (
       <>
         <RoundCompleteScreen
           game={game}
           gamepadConnected={gamepadConnected}
           onEditPlayers={returnToSetup}
-          onNextRound={() => setGame(startNextRound(game))}
+          onNextRound={() => recordGameState(startNextRound(game), `Round ${game.roundNumber + 1} began`)}
+          onReplay={() => {
+            setReplayIndex((replayHistory?.frames.length ?? 1) - 1)
+            setReplayPlaying(false)
+          }}
         />
         <SaveWarning message={saveNoticeFor(saveState)} />
       </>
     )
   }
 
-  if (!pendingOutcome && game.phase === 'game-over') {
+  if (!isReplay && !pendingOutcome && game.phase === 'game-over') {
     return (
       <>
         <GameOverScreen
@@ -410,39 +482,74 @@ function App() {
           logOpen={logOpen}
           onNewGame={returnToSetup}
           onToggleLog={() => setLogOpen((open) => !open)}
+          onReplay={() => {
+            setReplayIndex((replayHistory?.frames.length ?? 1) - 1)
+            setReplayPlaying(false)
+          }}
         />
         <SaveWarning message={saveNoticeFor(saveState)} />
       </>
     )
   }
 
-  const isMyTurn = !pendingOutcome && game.phase === 'playing' && game.currentPlayerId === HUMAN_ID
+  const isMyTurn = !isReplay && !pendingOutcome && game.phase === 'playing' && game.currentPlayerId === HUMAN_ID
   const legalCardIds = new Set(
-    isMyTurn ? getPlayableCards(game, HUMAN_ID).map((card) => card.id) : [],
+    isMyTurn ? getPlayableCards(displayedGame, HUMAN_ID).map((card) => card.id) : [],
   )
 
   return (
     <>
       <GameScreen
-        game={game}
+        game={displayedGame}
         gamepadConnected={gamepadConnected}
         isMyTurn={isMyTurn}
         theme={theme}
-        choosingDestroy={!pendingOutcome && game.phase === 'destroy-choice' && game.currentPlayerId === HUMAN_ID}
-        onChooseJoker={(value) => setGame(chooseJokerCopy(game, value))}
-        onChooseDestroy={(cardId) => setGame(chooseDestroyTarget(game, cardId))}
+        choosingDestroy={!isReplay && !pendingOutcome && displayedGame.phase === 'destroy-choice' && displayedGame.currentPlayerId === HUMAN_ID}
+        onChooseJoker={(value) => recordGameState(chooseJokerCopy(game, value), `${findPlayer(game.players, game.currentPlayerId).name} chose Joker copy ${value}`)}
+        onChooseDestroy={(cardId) => recordGameState(chooseDestroyTarget(game, cardId), `${findPlayer(game.players, game.currentPlayerId).name} selected a Destroy target`)}
         onContinue={() => setSeenTrick(game.totalTricksPlayed)}
-        choosingJoker={!pendingOutcome && game.phase === 'joker-choice' && game.currentPlayerId === HUMAN_ID}
+        choosingJoker={!isReplay && !pendingOutcome && displayedGame.phase === 'joker-choice' && displayedGame.currentPlayerId === HUMAN_ID}
         pendingOutcome={pendingOutcome}
         legalCardIds={legalCardIds}
         logOpen={logOpen}
         onToggleLog={() => setLogOpen((open) => !open)}
         onEditPlayers={returnToSetup}
-        onPlayCard={(cardId) => setGame(playCard(game, cardId))}
-        onUseVirusAbility={(targetVirusId) => setGame(activateVirusAbility(game, targetVirusId))}
-        onSetJokerSide={(side) => setGame(setJokerSide(game, side))}
-        player={findPlayer(game.players, HUMAN_ID)}
+        onPlayCard={(cardId) => {
+          const card = game.hands[HUMAN_ID].find((item) => item.id === cardId)
+          if (!card || card.kind === 'virus') throw new Error(`Unknown playable card: ${cardId}`)
+          const label = `${findPlayer(game.players, HUMAN_ID).name} played ${card.kind === 'number' ? card.value : card.kind}`
+          recordGameState(playCard(game, cardId), label)
+        }}
+        onUseVirusAbility={(targetVirusId) => recordGameState(
+          activateVirusAbility(game, targetVirusId),
+          `${findPlayer(game.players, HUMAN_ID).name} used a Virus ability`,
+        )}
+        onSetJokerSide={(side) => recordGameState(setJokerSide(game, side), `Joker positioned ${side}`)}
+        player={findPlayer(displayedGame.players, HUMAN_ID)}
         specimenAssignments={specimenAssignments}
+        replayMode={isReplay}
+        replayIndex={replayIndex ?? 0}
+        replayFrameCount={replayHistory?.frames.length ?? 0}
+        replayLabel={isReplay ? replayHistory?.frames[replayIndex]?.label ?? '' : ''}
+        replayPlaying={replayPlaying}
+        onOpenReplay={() => {
+          setReplayIndex((replayHistory?.frames.length ?? 1) - 1)
+          setReplayPlaying(false)
+        }}
+        onCloseReplay={() => {
+          setReplayIndex(null)
+          setReplayPlaying(false)
+        }}
+        onReplayStep={(index) => {
+          setReplayPlaying(false)
+          setReplayIndex(index)
+        }}
+        onToggleReplayPlay={() => {
+          if (replayIndex !== null && replayHistory && replayIndex >= replayHistory.frames.length - 1) {
+            setReplayIndex(0)
+          }
+          setReplayPlaying((playing) => !playing)
+        }}
       />
       <SaveWarning message={saveNoticeFor(saveState)} />
     </>
@@ -717,6 +824,15 @@ interface GameScreenProps {
   onPlayCard: (cardId: string) => void
   onUseVirusAbility: (targetVirusId?: string) => void
   onSetJokerSide: (side: 'left' | 'right') => void
+  replayMode: boolean
+  replayIndex: number
+  replayFrameCount: number
+  replayLabel: string
+  replayPlaying: boolean
+  onOpenReplay: () => void
+  onCloseReplay: () => void
+  onReplayStep: (index: number) => void
+  onToggleReplayPlay: () => void
 }
 
 function GameScreen({
@@ -739,6 +855,15 @@ function GameScreen({
   onPlayCard,
   onUseVirusAbility,
   onSetJokerSide,
+  replayMode,
+  replayIndex,
+  replayFrameCount,
+  replayLabel,
+  replayPlaying,
+  onOpenReplay,
+  onCloseReplay,
+  onReplayStep,
+  onToggleReplayPlay,
 }: GameScreenProps) {
   const hand = game.hands[player.id]
   const abilityTargets = getVirusAbilityTargets(game)
@@ -773,7 +898,9 @@ function GameScreen({
           <div>
             <div className="eyebrow"><span className="eyebrow-dot" /> ROUND {game.roundNumber}{pendingOutcome ? ` · TRICK ${game.tricksPlayedThisRound} COMPLETE` : ''}</div>
             <h1>
-              {pendingOutcome
+              {replayMode
+                ? replayLabel
+                : pendingOutcome
                 ? resultHeadline(game, pendingOutcome)
                 : choosingDestroy
                   ? 'Choose a card to destroy.'
@@ -782,12 +909,31 @@ function GameScreen({
                     : isMyTurn ? 'Play your card.' : 'Bots are playing.'}
             </h1>
           </div>
-          <div className="round-status-card">
-            <span className="section-kicker">TRICK</span>
-            <strong>{trickNumber} <span>/ {game.roundTrickLimit}</span></strong>
-            <small>{game.totalTricksPlayed} total played</small>
+          <div className="game-title-actions">
+            <div className="round-status-card">
+              <span className="section-kicker">TRICK</span>
+              <strong>{trickNumber} <span>/ {game.roundTrickLimit}</span></strong>
+              <small>{game.totalTricksPlayed} total played</small>
+            </div>
+            {!replayMode && (
+              <button className="text-button replay-open-button" onClick={onOpenReplay} type="button">
+                Replay match
+              </button>
+            )}
           </div>
         </div>
+
+        {replayMode && (
+          <ReplayControls
+            game={game}
+            index={replayIndex}
+            frameCount={replayFrameCount}
+            isPlaying={replayPlaying}
+            onClose={onCloseReplay}
+            onSeek={onReplayStep}
+            onTogglePlay={onToggleReplayPlay}
+          />
+        )}
 
         <section className="opponents-row" aria-label="Opponents">
           {opponentPlayers.map((opponent) => (
@@ -798,12 +944,16 @@ function GameScreen({
               player={opponent}
               isLeading={game.leaderPlayerId === opponent.id}
               hasPlayed={playedPlayerIds.has(opponent.id)}
+              isCurrentTurn={theme === 'victorian' && !pendingOutcome && game.currentPlayerId === opponent.id}
             />
           ))}
         </section>
 
         <section className="table-surface game-table-surface" aria-label="Game table">
           <div className="felt-grain" aria-hidden="true" />
+          {pendingOutcome?.winnerId && (
+            <TrickLightning players={game.players} winnerId={pendingOutcome.winnerId} />
+          )}
           <TrickCenter
             game={game}
             trick={trick}
@@ -862,7 +1012,10 @@ function GameScreen({
             </div>
           </section>
         ) : (
-        <section className="hand-section active-hand-section" aria-labelledby="hand-heading">
+        <section
+          className={`hand-section active-hand-section${theme === 'victorian' && !pendingOutcome && game.currentPlayerId === player.id ? ' is-current-turn' : ''}`}
+          aria-labelledby="hand-heading"
+        >
           <div className="hand-header-row">
             <div className="hand-player">
               <div className="avatar-wrap">
@@ -882,7 +1035,9 @@ function GameScreen({
               <span><strong>{hand.filter((item) => item.kind === 'virus').length}</strong> viruses</span>
               <QuietStreakStat streak={game.quietTrickStreaks[player.id] ?? 0} />
             </div>
-            <div className="hand-status"><span /> {isMyTurn ? 'Choose a card to play' : `${findPlayer(game.players, game.currentPlayerId).name} is thinking…`}</div>
+            <div className="hand-status"><span /> {replayMode
+              ? `Replay state · ${findPlayer(game.players, game.currentPlayerId).name} next`
+              : isMyTurn ? 'Choose a card to play' : `${findPlayer(game.players, game.currentPlayerId).name} is thinking…`}</div>
           </div>
 
           {game.virusAbilitiesEnabled && roundAbility && (
@@ -989,6 +1144,89 @@ function GameScreen({
       </GameLayout>
       <RulesSection destroyCardMode={game.destroyCardMode} virusAbilitiesEnabled={game.virusAbilitiesEnabled} virusMovementMode={game.virusMovementMode} />
     </main>
+  )
+}
+
+function ReplayControls({
+  game,
+  index,
+  frameCount,
+  isPlaying,
+  onClose,
+  onSeek,
+  onTogglePlay,
+}: {
+  game: GameState
+  index: number
+  frameCount: number
+  isPlaying: boolean
+  onClose: () => void
+  onSeek: (index: number) => void
+  onTogglePlay: () => void
+}) {
+  const lastIndex = Math.max(0, frameCount - 1)
+
+  return (
+    <section className="replay-controls" aria-label="Match replay controls">
+      <div className="replay-controls-heading">
+        <div>
+          <span className="section-kicker">READ-ONLY REPLAY</span>
+          <p>Checkpoint {index + 1} of {frameCount} · Round {game.roundNumber} · Trick {Math.min(game.tricksPlayedThisRound + 1, game.roundTrickLimit)}</p>
+        </div>
+        <button className="text-button" onClick={onClose} type="button">Return to live match</button>
+      </div>
+      <div className="replay-controls-row">
+        <button
+          aria-label="Go to replay start"
+          className="replay-control-button"
+          disabled={index === 0}
+          onClick={() => onSeek(0)}
+          type="button"
+        >
+          Start
+        </button>
+        <button
+          aria-label={isPlaying ? 'Pause replay' : index >= lastIndex ? 'Replay from start' : 'Play replay'}
+          className="replay-control-button"
+          onClick={onTogglePlay}
+          type="button"
+        >
+          {isPlaying ? 'Pause' : index >= lastIndex ? 'Replay' : 'Play'}
+        </button>
+        <button
+          aria-label="Previous replay checkpoint"
+          className="replay-control-button"
+          disabled={index === 0}
+          onClick={() => onSeek(Math.max(0, index - 1))}
+          type="button"
+        >
+          Previous
+        </button>
+        <input
+          aria-label="Replay checkpoint"
+          aria-valuetext={`Checkpoint ${index + 1} of ${frameCount}`}
+          className="replay-timeline"
+          max={lastIndex}
+          min={0}
+          onChange={(event) => onSeek(event.currentTarget.valueAsNumber)}
+          type="range"
+          value={index}
+        />
+        <button
+          aria-label="Next replay checkpoint"
+          className="replay-control-button"
+          disabled={index >= lastIndex}
+          onClick={() => onSeek(Math.min(lastIndex, index + 1))}
+          type="button"
+        >
+          Next
+        </button>
+      </div>
+      <details className="replay-inspector" open>
+        <summary>Inspect game state</summary>
+        <pre>{JSON.stringify(game, null, 2)}</pre>
+      </details>
+    </section>
   )
 }
 
@@ -1197,10 +1435,11 @@ interface OpponentSeatProps {
   player: Player
   isLeading: boolean
   hasPlayed: boolean
+  isCurrentTurn: boolean
   specimenAssignments: SpecimenAssignments
 }
 
-function OpponentSeat({ game, player, isLeading, hasPlayed, specimenAssignments }: OpponentSeatProps) {
+function OpponentSeat({ game, player, isLeading, hasPlayed, isCurrentTurn, specimenAssignments }: OpponentSeatProps) {
   const hand = game.hands[player.id]
   const viruses = hand.filter((item): item is VirusCard => item.kind === 'virus')
   const cards = hand.filter((item) => item.kind !== 'virus')
@@ -1208,7 +1447,7 @@ function OpponentSeat({ game, player, isLeading, hasPlayed, specimenAssignments 
   const avatarVariant = researcherVariantFor(game.players, player)
 
   return (
-    <div className={`seat ${isLeading ? 'seat--leading' : ''}`}>
+    <div className={`seat ${isLeading ? 'seat--leading' : ''}${isCurrentTurn ? ' is-current-turn' : ''}`}>
       <div className="avatar-wrap">
         <div className={`avatar ${avatarClassFor(game.players, player)}`} aria-hidden="true">
           <span className="avatar-initial">{player.name.trim().charAt(0).toUpperCase()}</span>
@@ -1272,6 +1511,43 @@ interface TrickCenterProps {
   trick: GameState['trick']
   label: string
   outcome?: TrickOutcome | null
+}
+
+function TrickLightning({ players, winnerId }: { players: Player[]; winnerId: PlayerId }) {
+  const winner = findPlayer(players, winnerId)
+  let endX = 50
+  let endY = 5
+
+  if (winner.id === HUMAN_ID) {
+    endY = 95
+  } else {
+    const opponents = players.filter((player) => player.id !== HUMAN_ID)
+    const opponentIndex = opponents.findIndex((player) => player.id === winnerId)
+    endX = ((opponentIndex + 0.5) / opponents.length) * 100
+  }
+
+  const distance = Math.hypot(endX - 50, endY - 50)
+  const perpendicularX = -(endY - 50) / distance
+  const perpendicularY = (endX - 50) / distance
+  const amplitude = Math.min(7, distance * 0.12)
+  const points = Array.from({ length: 7 }, (_, index) => {
+    const progress = index / 6
+    const offset = index === 0 || index === 6 ? 0 : (index % 2 === 0 ? -1 : 1) * amplitude
+    return {
+      x: 50 + (endX - 50) * progress + perpendicularX * offset,
+      y: 50 + (endY - 50) * progress + perpendicularY * offset,
+    }
+  })
+  const path = points
+    .map(({ x, y }, index) => `${index === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`)
+    .join(' ')
+
+  return (
+    <svg aria-hidden="true" className="trick-lightning" preserveAspectRatio="none" viewBox="0 0 100 100">
+      <path className="trick-lightning-glow" d={path} pathLength="100" />
+      <path className="trick-lightning-bolt" d={path} pathLength="100" />
+    </svg>
+  )
 }
 
 function TrickCenter({ game, trick, label, outcome = null }: TrickCenterProps) {
@@ -1556,7 +1832,7 @@ function GameScoreboard({
           >
             <span className="scoreboard-name">{player.name}</span>
             {isWinner && <span className="scoreboard-winner-label">Winner</span>}
-            <span><strong>{game.trickWins[player.id]}</strong> tricks</span>
+            <span><strong className="victorian-score-count" key={game.trickWins[player.id]}>{game.trickWins[player.id]}</strong> tricks</span>
             <span><strong>{viruses.length}</strong> viruses</span>
             <QuietStreakStat streak={game.quietTrickStreaks[player.id] ?? 0} />
           </div>
@@ -1725,11 +2001,13 @@ function RoundCompleteScreen({
   gamepadConnected,
   onNextRound,
   onEditPlayers,
+  onReplay,
 }: {
   game: GameState
   gamepadConnected: boolean
   onNextRound: () => void
   onEditPlayers: () => void
+  onReplay: () => void
 }) {
   return (
     <main className="game-shell">
@@ -1746,6 +2024,7 @@ function RoundCompleteScreen({
         </p>
         {game.lastOutcome && <TrickResult game={game} />}
         <GameScoreboard game={game} />
+        <button className="text-button replay-endgame-button" onClick={onReplay} type="button">Replay match</button>
         <button className="primary-button" onClick={onNextRound} type="button">
           Deal round {game.roundNumber + 1}<span aria-hidden="true">→</span>
         </button>
@@ -1761,12 +2040,14 @@ function GameOverScreen({
   logOpen,
   onNewGame,
   onToggleLog,
+  onReplay,
 }: {
   game: GameState
   gamepadConnected: boolean
   logOpen: boolean
   onNewGame: () => void
   onToggleLog: () => void
+  onReplay: () => void
 }) {
   const winners = game.winnerIds.map((id) => findPlayer(game.players, id))
   return (
@@ -1784,6 +2065,7 @@ function GameOverScreen({
             {winners.map((player) => player.name).join(' & ')} claimed the table after {game.totalTricksPlayed} tricks.
           </p>
           <GameScoreboard game={game} winnerIds={game.winnerIds} />
+          <button className="text-button replay-endgame-button" onClick={onReplay} type="button">Replay match</button>
           <button className="primary-button" onClick={onNewGame} type="button">
             Play again<span aria-hidden="true">↗</span>
           </button>
