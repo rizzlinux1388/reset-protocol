@@ -21,7 +21,10 @@ function createStorage(initial: Record<string, string> = {}) {
 describe('match save storage', () => {
   it('round-trips the game state and resume metadata', () => {
     const storage = createStorage()
-    const game = createNewGame(players, () => 0, { virusAbilitiesEnabled: true })
+    const game = createNewGame(players, () => 0, {
+      virusAbilitiesEnabled: true,
+      debugVirusAbility: 'expose-virus',
+    })
     const result = writeMatchSave({
       game,
       seenTrick: 0,
@@ -46,6 +49,7 @@ describe('match save storage', () => {
     const legacyGame: Record<string, unknown> = { ...game }
     for (const key of [
       'virusAbilitiesEnabled',
+      'debugVirusAbility',
       'roundVirusAbility',
       'trickStartCaptured',
       'trickHierarchyReversed',
@@ -79,6 +83,7 @@ describe('match save storage', () => {
       save: {
         game: {
           virusAbilitiesEnabled: false,
+          debugVirusAbility: null,
           roundVirusAbility: null,
           trickStartCaptured: false,
           trickHierarchyReversed: false,

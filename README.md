@@ -38,6 +38,7 @@ To run it against an already-running production preview, set `PLAYWRIGHT_BASE_UR
 - Use a connected gamepad's D-pad or left stick to move focus, and A/Cross to activate the focused control.
 - Optionally turn on Destroy mode; it replaces one 0 with a card that removes an opponent's play from a trick.
 - Optionally turn on Virus Abilities mode; one shared ability is randomly selected each round, and using it turns your leftmost Active Virus Dormant.
+- For testing, choose a **Debug ability** in setup or between rounds to force that shared ability; choose **Random** to return to normal selection. Fixing an ability enables Virus Abilities automatically, and the selection is saved with the match.
 - Choose your Joker's left/right hand position before your first play of the round; in Destroy mode, that position also applies to the Destroy card.
 - Select a legal play card on your turn; bots play automatically. A Joker player chooses its copied value after all four cards are played, and Destroy mode adds a target choice before Joker resolution.
 - After the round, all play cards are returned and shuffled; Virus cards and trick-win totals carry over.

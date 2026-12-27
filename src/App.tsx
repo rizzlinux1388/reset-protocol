@@ -12,6 +12,7 @@ import {
   playCard,
   revealJokerChoice,
   revealTurn,
+  setDebugVirusAbility as updateDebugVirusAbility,
   setJokerSide,
   startNextRound,
   activateVirusAbility,
@@ -47,6 +48,10 @@ const VIRUS_ABILITY_LABELS: Record<VirusAbilityId, string> = {
   'reset-virus': 'Reset an opponent Virus',
   'expose-virus': 'Expose an opponent Virus',
   'destroy-own-play': 'Destroy your own play',
+}
+
+function isVirusAbilityId(value: string): value is VirusAbilityId {
+  return Object.prototype.hasOwnProperty.call(VIRUS_ABILITY_LABELS, value)
 }
 
 const VIRUS_ABILITY_DESCRIPTIONS: Record<VirusAbilityId, string> = {
@@ -238,6 +243,7 @@ function App() {
   const [virusMovementMode, setVirusMovementMode] = useState<VirusMovementMode>('all')
   const [destroyCardMode, setDestroyCardMode] = useState(false)
   const [virusAbilitiesEnabled, setVirusAbilitiesEnabled] = useState(false)
+  const [debugVirusAbility, setDebugVirusAbility] = useState<VirusAbilityId | null>(null)
   const [game, setGame] = useState<GameState | null>(null)
   const [seenTrick, setSeenTrick] = useState(0)
   const [logOpen, setLogOpen] = useState(true)
@@ -274,7 +280,8 @@ function App() {
     const newGame = createNewGame(makePlayers(humanName), Math.random, {
       virusMovementMode,
       destroyCardMode,
-      virusAbilitiesEnabled,
+      virusAbilitiesEnabled: virusAbilitiesEnabled || debugVirusAbility !== null,
+      debugVirusAbility,
     })
     const virusIds = newGame.players.flatMap((player) =>
       newGame.hands[player.id]
@@ -293,6 +300,7 @@ function App() {
     setVirusMovementMode(save.game.virusMovementMode)
     setDestroyCardMode(save.game.destroyCardMode)
     setVirusAbilitiesEnabled(save.game.virusAbilitiesEnabled)
+    setDebugVirusAbility(save.game.debugVirusAbility)
     setSeenTrick(save.seenTrick)
     setSpecimenAssignments(specimenAssignmentsForSave(save))
     setGame(save.game)
@@ -365,13 +373,18 @@ function App() {
       <SetupScreen
         difficulty={difficulty}
         destroyCardMode={destroyCardMode}
-        virusAbilitiesEnabled={virusAbilitiesEnabled}
+        virusAbilitiesEnabled={virusAbilitiesEnabled || debugVirusAbility !== null}
+        debugVirusAbility={debugVirusAbility}
         gamepadConnected={gamepadConnected}
         humanName={humanName}
         virusMovementMode={virusMovementMode}
         onChangeDifficulty={setDifficulty}
         onChangeDestroyCardMode={setDestroyCardMode}
-        onChangeVirusAbilitiesEnabled={setVirusAbilitiesEnabled}
+        onChangeVirusAbilitiesEnabled={(enabled) => {
+          setVirusAbilitiesEnabled(enabled)
+          if (!enabled) setDebugVirusAbility(null)
+        }}
+        onChangeDebugVirusAbility={setDebugVirusAbility}
         onChangeVirusMovementMode={setVirusMovementMode}
         onChangeName={setHumanName}
         onChangeTheme={setTheme}
@@ -395,6 +408,7 @@ function App() {
           gamepadConnected={gamepadConnected}
           onEditPlayers={returnToSetup}
           onNextRound={() => setGame(startNextRound(game))}
+          onDebugVirusAbilityChange={(ability) => setGame(updateDebugVirusAbility(game, ability))}
         />
         <SaveWarning message={saveNoticeFor(saveState)} />
       </>
@@ -471,6 +485,7 @@ interface SetupScreenProps {
   virusMovementMode: VirusMovementMode
   destroyCardMode: boolean
   virusAbilitiesEnabled: boolean
+  debugVirusAbility: VirusAbilityId | null
   theme: ThemeId
   onChangeTheme: (theme: ThemeId) => void
   onChangeName: (name: string) => void
@@ -478,6 +493,7 @@ interface SetupScreenProps {
   onChangeVirusMovementMode: (mode: VirusMovementMode) => void
   onChangeDestroyCardMode: (enabled: boolean) => void
   onChangeVirusAbilitiesEnabled: (enabled: boolean) => void
+  onChangeDebugVirusAbility: (ability: VirusAbilityId | null) => void
   onStart: () => void
   onResume: () => void
   resumeAvailable: boolean
@@ -491,6 +507,7 @@ function SetupScreen({
   virusMovementMode,
   destroyCardMode,
   virusAbilitiesEnabled,
+  debugVirusAbility,
   theme,
   onChangeTheme,
   onChangeName,
@@ -498,6 +515,7 @@ function SetupScreen({
   onChangeVirusMovementMode,
   onChangeDestroyCardMode,
   onChangeVirusAbilitiesEnabled,
+  onChangeDebugVirusAbility,
   onStart,
   onResume,
   resumeAvailable,
@@ -656,6 +674,25 @@ function SetupScreen({
               </button>
             </div>
             <p>Each round shares one randomly selected Virus ability. Using it turns your leftmost Active Virus Dormant.</p>
+          </div>
+
+          <div className="movement-setting">
+            <label className="debug-ability-control">
+              <span>Debug ability</span>
+              <select
+                onChange={(event) => {
+                  const value = event.target.value
+                  onChangeDebugVirusAbility(value === 'random' || !isVirusAbilityId(value) ? null : value)
+                }}
+                value={debugVirusAbility ?? 'random'}
+              >
+                <option value="random">Random (normal)</option>
+                {Object.entries(VIRUS_ABILITY_LABELS).map(([id, label]) => (
+                  <option key={id} value={id}>{label}</option>
+                ))}
+              </select>
+            </label>
+            <p>Fix the shared ability instead of choosing randomly. This enables Virus Abilities.</p>
           </div>
 
           <button className="primary-button" onClick={onStart} type="button">
@@ -1724,11 +1761,13 @@ function RoundCompleteScreen({
   game,
   gamepadConnected,
   onNextRound,
+  onDebugVirusAbilityChange,
   onEditPlayers,
 }: {
   game: GameState
   gamepadConnected: boolean
   onNextRound: () => void
+  onDebugVirusAbilityChange: (ability: VirusAbilityId | null) => void
   onEditPlayers: () => void
 }) {
   return (
@@ -1746,6 +1785,21 @@ function RoundCompleteScreen({
         </p>
         {game.lastOutcome && <TrickResult game={game} />}
         <GameScoreboard game={game} />
+        <label className="debug-ability-control debug-ability-control--round">
+          <span>Debug ability for round {game.roundNumber + 1}</span>
+          <select
+            onChange={(event) => {
+              const value = event.target.value
+              onDebugVirusAbilityChange(value === 'random' || !isVirusAbilityId(value) ? null : value)
+            }}
+            value={game.debugVirusAbility ?? 'random'}
+          >
+            <option value="random">Random (normal)</option>
+            {Object.entries(VIRUS_ABILITY_LABELS).map(([id, label]) => (
+              <option key={id} value={id}>{label}</option>
+            ))}
+          </select>
+        </label>
         <button className="primary-button" onClick={onNextRound} type="button">
           Deal round {game.roundNumber + 1}<span aria-hidden="true">→</span>
         </button>
