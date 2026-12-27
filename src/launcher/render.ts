@@ -13,6 +13,7 @@ export interface LauncherSettings {
   movement: VirusMovementMode
   destroy: boolean
   virusAbilities: boolean
+  debugVirusAbility: VirusAbilityId | null
   theme: LauncherTheme
 }
 
@@ -343,15 +344,20 @@ function setupScreen(
   text(ctx, 'VIRUS MOVEMENT', 40, 286, 10, p.muted, 700)
   button(ctx, controls, view, p, 'movement-all', 'ALL ELIGIBLE', 40, 295, 114, 29, 'movement:all', view.settings.movement === 'all')
   button(ctx, controls, view, p, 'movement-one', 'ONE VIRUS', 160, 295, 104, 29, 'movement:one', view.settings.movement === 'one')
-  text(ctx, 'All moves the leftmost group; One moves its first Virus.', 40, 341, 10, p.muted)
+  text(ctx, 'All moves the group; One moves one Virus.', 40, 341, 10, p.muted)
   text(ctx, 'DESTROY CARD', 330, 286, 10, p.muted, 700)
   button(ctx, controls, view, p, 'destroy-off', 'OFF', 330, 295, 62, 29, 'destroy:off', !view.settings.destroy)
   button(ctx, controls, view, p, 'destroy-on', 'ON', 398, 295, 62, 29, 'destroy:on', view.settings.destroy)
   wrapText(ctx, 'Replaces one 0; remove an opponent play.', 330, 341, 128, 13, p.muted, 9)
   text(ctx, 'VIRUS ABILITIES', 470, 286, 10, p.muted, 700)
-  button(ctx, controls, view, p, 'abilities-off', 'OFF', 470, 295, 58, 29, 'abilities:off', !view.settings.virusAbilities)
-  button(ctx, controls, view, p, 'abilities-on', 'ON', 532, 295, 58, 29, 'abilities:on', view.settings.virusAbilities)
+  const abilitiesOn = view.settings.virusAbilities || view.settings.debugVirusAbility !== null
+  button(ctx, controls, view, p, 'abilities-off', 'OFF', 470, 295, 58, 29, 'abilities:off', !abilitiesOn)
+  button(ctx, controls, view, p, 'abilities-on', 'ON', 532, 295, 58, 29, 'abilities:on', abilitiesOn)
   wrapText(ctx, 'One random shared ability each round.', 470, 341, 128, 13, p.muted, 9)
+  text(ctx, 'DEBUG ABILITY', 40, 355, 9, p.accentDark, 700)
+  text(ctx, debugAbilityLabel(view.settings.debugVirusAbility), 40, 374, 9, p.ink, 600)
+  button(ctx, controls, view, p, 'debug-ability-prev', '−', 174, 344, 36, 27, 'debug-ability:prev')
+  button(ctx, controls, view, p, 'debug-ability-next', '+', 216, 344, 36, 27, 'debug-ability:next')
 
   text(
     ctx,
@@ -450,6 +456,14 @@ function scoreLine(game: GameState, player: Player): string {
 
 function abilityLabel(ability: VirusAbilityId): string {
   return VIRUS_ABILITY_LABELS[ability]
+}
+
+function debugAbilityLabel(ability: VirusAbilityId | null): string {
+  if (ability === null) return 'RANDOM'
+  if (ability === 'reverse-hierarchy') return 'REVERSE'
+  if (ability === 'reset-virus') return 'RESET'
+  if (ability === 'expose-virus') return 'EXPOSE'
+  return 'DESTROY PLAY'
 }
 
 function addGameControls(
@@ -676,6 +690,9 @@ function endgameScreen(
     text(ctx, 'Shuffle up.', 40, 120, 27, p.ink, 700)
     wrapText(ctx, 'All play cards return to the deck. Virus cards stay with their owners.', 40, 145, 500, 17, p.muted, 12)
     scoreboard(ctx, game, p, [], 169)
+    text(ctx, `NEXT ROUND DEBUG · ${debugAbilityLabel(game.debugVirusAbility)}`, 40, 365, 9, p.accentDark, 700)
+    button(ctx, controls, view, p, 'debug-ability-prev', '−', 332, 346, 36, 27, 'debug-ability:prev')
+    button(ctx, controls, view, p, 'debug-ability-next', '+', 374, 346, 36, 27, 'debug-ability:next')
     button(ctx, controls, view, p, 'next-round', `DEAL ROUND ${game.roundNumber + 1}  →`, 374, 382, 226, 42, 'next-round')
     text(ctx, 'Press A / Cross to continue.', 40, 407, 9, p.muted)
   } else {

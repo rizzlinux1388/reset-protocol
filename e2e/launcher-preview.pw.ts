@@ -69,6 +69,7 @@ test('canvas launcher renders and starts from gamepad input', async ({ page }) =
   await page.mouse.click(519, 379)
   await expect.poll(() => canvasChecksum(page)).not.toBe(typedNameChecksum)
   await page.mouse.click(560, 310)
+  await page.mouse.click(232, 357)
   const configuredChecksum = await canvasChecksum(page)
   expect(configuredChecksum).not.toBe(setupChecksum)
 
@@ -104,6 +105,12 @@ test('canvas launcher renders and starts from gamepad input', async ({ page }) =
   await expect.poll(() =>
     page.evaluate(() => JSON.parse(localStorage.getItem('reset-protocol-match-v1') ?? '{}').game?.virusAbilitiesEnabled),
   ).toBe(true)
+  await expect.poll(() =>
+    page.evaluate(() => {
+      const game = JSON.parse(localStorage.getItem('reset-protocol-match-v1') ?? '{}').game
+      return [game?.debugVirusAbility, game?.roundVirusAbility]
+    }),
+  ).toEqual(['reverse-hierarchy', 'reverse-hierarchy'])
   const gameChecksum = await canvasChecksum(page)
   await page.evaluate(() => {
     const pad = (window as Window & {

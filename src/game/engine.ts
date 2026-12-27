@@ -176,13 +176,18 @@ export function createNewGame(
   const trickWins = Object.fromEntries(players.map((player) => [player.id, 0]))
   const quietTrickStreaks = Object.fromEntries(players.map((player) => [player.id, 0]))
   const firstPlayerId = players[0].id
+  const debugVirusAbility = options.debugVirusAbility ?? null
+  const virusAbilitiesEnabled = options.virusAbilitiesEnabled === true || debugVirusAbility !== null
 
   return {
     players: [...players],
     virusMovementMode: options.virusMovementMode ?? 'all',
     destroyCardMode,
-    virusAbilitiesEnabled: options.virusAbilitiesEnabled ?? false,
-    roundVirusAbility: options.virusAbilitiesEnabled ? chooseRoundVirusAbility(random) : null,
+    virusAbilitiesEnabled,
+    debugVirusAbility,
+    roundVirusAbility: virusAbilitiesEnabled
+      ? debugVirusAbility ?? chooseRoundVirusAbility(random)
+      : null,
     hands: dealt.hands,
     jokerSideByPlayer,
     jokerSideLockedByPlayer,
@@ -944,7 +949,9 @@ export function startNextRound(state: GameState, random: RandomSource = Math.ran
   return {
     ...state,
     hands: dealt.hands,
-    roundVirusAbility: state.virusAbilitiesEnabled ? chooseRoundVirusAbility(random) : null,
+    roundVirusAbility: state.virusAbilitiesEnabled
+      ? state.debugVirusAbility ?? chooseRoundVirusAbility(random)
+      : null,
     jokerSideLockedByPlayer: Object.fromEntries(
       state.players.map((player) => [player.id, false]),
     ),
@@ -973,6 +980,20 @@ export function startNextRound(state: GameState, random: RandomSource = Math.ran
       [`Round ${state.roundNumber + 1} begins.`],
       0,
     ),
+  }
+}
+
+export function setDebugVirusAbility(
+  state: GameState,
+  ability: VirusAbilityId | null,
+): GameState {
+  if (state.phase !== 'round-complete') {
+    throw new Error('The debug ability can only be changed between rounds.')
+  }
+  return {
+    ...state,
+    debugVirusAbility: ability,
+    virusAbilitiesEnabled: state.virusAbilitiesEnabled || ability !== null,
   }
 }
 

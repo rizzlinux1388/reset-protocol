@@ -14,6 +14,7 @@ import {
   getVirusAbilityTargets,
   setJokerSide,
   startNextRound,
+  setDebugVirusAbility,
   activateVirusAbility,
 } from './engine'
 import type { GameState, HandItem, Player, PlayCard, VirusAbilityId, VirusCard, VirusMovementMode } from './types'
@@ -199,6 +200,32 @@ describe('four-player deck and dealing', () => {
     expect(enabled.virusAbilitiesEnabled).toBe(true)
     expect(enabled.roundVirusAbility).toBe('reverse-hierarchy')
     expect(nextRound.roundVirusAbility).toBe('destroy-own-play')
+  })
+
+  it('uses the selected debug ability for the current and following rounds', () => {
+    const selected = createNewGame(players, () => 0.75, {
+      debugVirusAbility: 'expose-virus',
+    })
+
+    expect(selected.virusAbilitiesEnabled).toBe(true)
+    expect(selected.debugVirusAbility).toBe('expose-virus')
+    expect(selected.roundVirusAbility).toBe('expose-virus')
+
+    const betweenRounds = setDebugVirusAbility(
+      { ...selected, phase: 'round-complete' },
+      'reset-virus',
+    )
+    expect(startNextRound(betweenRounds, () => 0).roundVirusAbility).toBe('reset-virus')
+
+    const randomNextRound = setDebugVirusAbility(betweenRounds, null)
+    expect(startNextRound(randomNextRound, () => 0.75).roundVirusAbility).toBe('destroy-own-play')
+  })
+
+  it('only allows changing the debug ability between rounds', () => {
+    const state = createNewGame(players, () => 0)
+
+    expect(() => setDebugVirusAbility(state, 'reverse-hierarchy'))
+      .toThrow('The debug ability can only be changed between rounds.')
   })
 
   it('replaces one zero with a Destroy card when the optional mode is enabled', () => {
