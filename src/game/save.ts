@@ -1,4 +1,5 @@
 import type { GameState, HandItem, Player, PlayCard, TrickOutcome, TrickPlay, VirusAbilityId, VirusEvent } from './types'
+import type { ReplayHistory } from './replay'
 
 export type SaveDifficulty = 'easy' | 'normal' | 'hard'
 
@@ -9,6 +10,7 @@ export interface MatchSave {
   seenTrick: number
   difficulty: SaveDifficulty
   specimenAssignments?: Record<string, string>
+  replayHistory?: ReplayHistory
 }
 
 export const MATCH_SAVE_KEY = 'reset-protocol-match-v1'
@@ -151,6 +153,30 @@ function isTrickOutcome(value: unknown): value is TrickOutcome {
     )
 }
 
+function isReplayHistory(value: unknown): value is ReplayHistory {
+  if (!isRecord(value) || !Array.isArray(value.log) || !Array.isArray(value.frames) || value.frames.length === 0) {
+    return false
+  }
+
+  const log = value.log
+  const frames = value.frames
+  let previousLogLength = 0
+  for (const frame of frames) {
+    if (
+      !isRecord(frame)
+      || !isRecord(frame.state)
+      || !isInteger(frame.logLength)
+      || frame.logLength < 0
+      || frame.logLength < previousLogLength
+      || frame.logLength > log.length
+      || !isString(frame.label)
+      || !isGameState({ ...frame.state, log: log.slice(0, frame.logLength) })
+    ) return false
+    previousLogLength = frame.logLength
+  }
+  return previousLogLength === log.length
+}
+
 function isGameState(value: unknown): value is GameState {
   if (!isRecord(value)) return false
   const players = value.players
@@ -273,6 +299,7 @@ function isMatchSave(value: unknown): value is MatchSave {
     if (!isRecord(value.specimenAssignments)) return false
     if (!Object.values(value.specimenAssignments).every(isString)) return false
   }
+  if (value.replayHistory !== undefined && !isReplayHistory(value.replayHistory)) return false
   return true
 }
 

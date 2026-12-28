@@ -384,6 +384,107 @@
   letter-spacing: -1.5px;
 }
 
+.game-title-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.replay-open-button,
+.replay-endgame-button {
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid #d5d9cf;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.replay-controls {
+  margin: 0 0 20px;
+  padding: 14px;
+  border: 1px solid #dedfd5;
+  border-radius: 10px;
+  background: #fbfaf4;
+  color: #293a30;
+}
+
+.replay-controls-heading,
+.replay-controls-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.replay-controls-heading {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.replay-controls-heading p {
+  margin: 4px 0 0;
+  color: #72796f;
+  font-size: 11px;
+}
+
+.replay-controls-row {
+  flex-wrap: wrap;
+}
+
+.replay-control-button {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid #d5d9cf;
+  border-radius: 5px;
+  background: #fff;
+  color: #2e503d;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+}
+
+.replay-control-button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.replay-timeline {
+  flex: 1 1 140px;
+  min-width: 90px;
+  accent-color: #3e7654;
+}
+
+.replay-inspector {
+  margin-top: 12px;
+  border-top: 1px solid #e1e2d9;
+  padding-top: 10px;
+}
+
+.replay-inspector summary {
+  color: #536b58;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.replay-inspector pre {
+  max-height: 360px;
+  overflow: auto;
+  margin: 10px 0 0;
+  padding: 12px;
+  border-radius: 5px;
+  background: #f0efe8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.replay-endgame-button {
+  margin: 14px auto;
+}
+
 .preview-label {
   display: flex;
   align-items: center;
@@ -1876,14 +1977,67 @@
   transform: scale(1.35);
   border-color: #e0b24c;
   box-shadow: 0 0 0 3px #e0b24c, 0 0 18px 4px rgba(224, 178, 76, .65);
-  animation: winner-pop .5s ease-out;
+  animation: winner-pop .7s ease-out;
 }
 
 .trick-play.is-winner .trick-play-name { margin-top: 12px; color: #f6d98b; font-weight: 700; }
 
 @keyframes winner-pop {
-  from { transform: scale(1); }
-  to { transform: scale(1.35); }
+  0% { transform: scale(1); }
+  35% { transform: scale(1.38) rotate(-5deg); }
+  58% { transform: scale(1.33) rotate(4deg); }
+  78% { transform: scale(1.36) rotate(-2deg); }
+  100% { transform: scale(1.35) rotate(0); }
+}
+
+.trick-lightning {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.trick-lightning-glow,
+.trick-lightning-bolt {
+  fill: none;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: trick-lightning-flash 650ms ease-out both;
+}
+
+.trick-lightning-glow {
+  stroke: rgba(167, 229, 255, .8);
+  stroke-width: 8;
+  filter: blur(2px);
+}
+
+.trick-lightning-bolt {
+  stroke: #e6faff;
+  stroke-width: 2.5;
+}
+
+@keyframes trick-lightning-flash {
+  0% { opacity: 0; stroke-dashoffset: 100; }
+  14% { opacity: 1; }
+  72% { opacity: 1; stroke-dashoffset: 0; }
+  100% { opacity: 0; stroke-dashoffset: 0; }
+}
+
+.game-hand .virus-card--active .specimen-eyes,
+.opponents-row .opponent-hand .mini-virus.is-active .specimen-eyes {
+  transform-box: view-box;
+  transform-origin: 50% 57.333%;
+  animation: specimen-eye-blink 3.8s ease-in-out infinite;
+}
+
+@keyframes specimen-eye-blink {
+  0%, 85%, 93%, 100% { transform: scaleY(1); }
+  88%, 91% { transform: scaleY(.06); }
 }
 
 /* Virus movement animation */
@@ -1947,6 +2101,16 @@
 body { font-size: 17px; }
 
 .topbar-note { font-size: 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .trick-lightning,
+  .trick-lightning path,
+  .game-hand .virus-card--active .specimen-eyes,
+  .opponents-row .opponent-hand .mini-virus.is-active .specimen-eyes,
+  .trick-play.is-winner .played-card {
+    animation: none !important;
+  }
+}
 .eyebrow,
 .section-kicker,
 .hand-kicker { font-size: 11px; }

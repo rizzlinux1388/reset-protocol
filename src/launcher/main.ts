@@ -17,6 +17,8 @@ import {
 } from '../game/engine'
 import { readMatchSave, writeMatchSave } from '../game/save'
 import type { MatchSave } from '../game/save'
+import { appendReplayFrame, createReplayHistory } from '../game/replay'
+import type { ReplayHistory } from '../game/replay'
 import type { GameState, Player, PlayerId } from '../game/types'
 import { getBot } from '../sim/bots'
 import {
@@ -92,6 +94,7 @@ const DEBUG_ABILITY_OPTIONS: Array<GameState['debugVirusAbility']> = [
 ]
 
 let game: GameState | null = null
+let replayHistory: ReplayHistory | null = null
 let overlay: LauncherOverlay = 'none'
 let rulesPage = 0
 let logPage = 0
@@ -135,6 +138,10 @@ function resetScheduledAction(): void {
 
 function updateGame(next: GameState): void {
   game = next
+  const label = next.log.at(-1)?.text ?? `Round ${next.roundNumber}, trick ${next.tricksPlayedThisRound + 1}`
+  replayHistory = replayHistory
+    ? appendReplayFrame(replayHistory, next, label)
+    : createReplayHistory(next)
   scheduledKey = ''
   persistGame()
 }
@@ -155,6 +162,7 @@ function persistGame(): void {
     game,
     seenTrick,
     difficulty: settings.difficulty,
+    ...(replayHistory ? { replayHistory } : {}),
   })
   if (result.status === 'saved') {
     savedMatch = result.save
@@ -168,12 +176,16 @@ function startGame(): void {
   seenTrick = 0
   overlay = 'none'
   selectedId = ''
-  updateGame(createNewGame(makePlayers(settings.name), Math.random, {
+  const next = createNewGame(makePlayers(settings.name), Math.random, {
     virusMovementMode: settings.movement,
     destroyCardMode: settings.destroy,
     virusAbilitiesEnabled: settings.virusAbilities || settings.debugVirusAbility !== null,
     debugVirusAbility: settings.debugVirusAbility,
-  }))
+  })
+  game = next
+  replayHistory = createReplayHistory(next)
+  scheduledKey = ''
+  persistGame()
 }
 
 function setTheme(theme: LauncherTheme): void {
@@ -260,6 +272,8 @@ function handleAction(action: string): void {
     startGame()
   } else if (action === 'resume-game' && savedMatch) {
     game = savedMatch.game
+    replayHistory = savedMatch.replayHistory
+      ?? createReplayHistory(savedMatch.game, 'Saved game checkpoint')
     seenTrick = savedMatch.seenTrick
     settings.name = savedMatch.game.players.find((player) => player.id === HUMAN_ID)?.name ?? ''
     settings.difficulty = savedMatch.difficulty

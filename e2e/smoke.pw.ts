@@ -52,6 +52,14 @@ for (const theme of themes) {
 
       await expect(page.getByRole('region', { name: 'Game table' })).toBeVisible()
       await expect(page.getByRole('img', { name: /Virus/ })).toHaveCount(4)
+      if (theme.id === 'victorian') {
+        const layout = page.locator('.game-layout--victorian')
+        const columnCount = await layout.evaluate((element) =>
+          getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length,
+        )
+        expect(columnCount).toBe(viewport.width > 1120 ? 3 : 1)
+        await expect(page.locator('.active-hand-section.is-current-turn')).toBeVisible()
+      }
       await expectNoPageOverflow(page)
 
       const legalCard = page.locator('button[aria-label^="Play "]:not([disabled])').first()
@@ -262,6 +270,56 @@ test('small interface text is enlarged without overflowing on mobile', async ({ 
   await expectNoPageOverflow(page)
 })
 
+test('match replay seeks to prior state without changing the saved live match', async ({ page }) => {
+  await page.clock.install()
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.addInitScript(() => {
+    let value = 17
+    Math.random = () => {
+      value += 0x6d2b79f5
+      let next = value
+      next = Math.imul(next ^ (next >>> 15), next | 1)
+      next ^= next + Math.imul(next ^ (next >>> 7), next | 61)
+      return ((next ^ (next >>> 14)) >>> 0) / 4294967296
+    }
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Deal the cards' }).click()
+  const firstNumber = page.getByRole('button', { name: /^Play [0-7]$/ }).first()
+  await expect(firstNumber).toBeEnabled()
+  await firstNumber.click()
+  await page.clock.runFor(10_000)
+  await expect(page.getByRole('button', { name: /^Continue/ })).toBeVisible()
+
+  const liveSaveBeforeReplay = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('reset-protocol-match-v1') ?? '{}'),
+  )
+  expect(liveSaveBeforeReplay.game.totalTricksPlayed).toBeGreaterThan(0)
+
+  await page.getByRole('button', { name: 'Replay match', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Match replay controls' })).toBeVisible()
+  await page.getByRole('button', { name: 'Go to replay start' }).click()
+  await expect(page.locator('.replay-inspector pre')).toContainText('"totalTricksPlayed": 0')
+  const slider = page.getByRole('slider', { name: 'Replay checkpoint' })
+  expect(Number(await slider.getAttribute('max'))).toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'Next replay checkpoint' }).click()
+  await expect(slider).toHaveValue('1')
+  await expectNoPageOverflow(page)
+
+  const liveSaveDuringReplay = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('reset-protocol-match-v1') ?? '{}'),
+  )
+  expect(liveSaveDuringReplay).toEqual(liveSaveBeforeReplay)
+  await page.getByRole('button', { name: 'Return to live match' }).click()
+
+  await page.reload()
+  await page.getByRole('button', { name: 'Resume match' }).click()
+  await page.getByRole('button', { name: 'Replay match', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Match replay controls' })).toBeVisible()
+  const resumedSlider = page.getByRole('slider', { name: 'Replay checkpoint' })
+  expect(Number(await resumedSlider.getAttribute('max'))).toBeGreaterThan(0)
+})
+
 test('plays through Joker choice, Virus movement, and final-screen actions', async ({ page }) => {
   test.setTimeout(60_000)
   await page.clock.install()
@@ -283,6 +341,9 @@ test('plays through Joker choice, Virus movement, and final-screen actions', asy
 
   let sawJokerChoice = false
   let sawVirusMovement = false
+  let sawTrickLightning = false
+  let sawActiveVirusBlink = false
+  let checkedReducedMotion = false
   for (let action = 0; action < 300; action += 1) {
     if (await page.getByRole('button', { name: 'Play again' }).count()) break
 
@@ -302,6 +363,39 @@ test('plays through Joker choice, Virus movement, and final-screen actions', asy
     const continueButton = page.getByRole('button', { name: /^Continue/ })
     if (await continueButton.count()) {
       sawVirusMovement ||= (await page.locator('.virus-events li').count()) > 0
+      const lightning = page.locator('.trick-lightning')
+      const activeVirusEyes = page.locator(
+        '.game-hand .virus-card--active .specimen-eyes, .opponents-row .opponent-hand .mini-virus.is-active .specimen-eyes',
+      )
+      if (await lightning.count()) {
+        sawTrickLightning = true
+        if (!checkedReducedMotion) {
+          await expect(page.locator('.trick-lightning-bolt')).toHaveCSS(
+            'animation-name',
+            'trick-lightning-flash',
+          )
+          await expect(page.locator('.trick-play.is-winner .played-card')).toHaveCSS(
+            'animation-name',
+            'victorian-winner-confirm',
+          )
+        }
+      }
+      if (await activeVirusEyes.count()) {
+        sawActiveVirusBlink = true
+        if (!checkedReducedMotion) {
+          await expect(activeVirusEyes.first()).toHaveCSS('animation-name', 'specimen-eye-blink')
+        }
+      }
+      if (!checkedReducedMotion && await lightning.count() && await activeVirusEyes.count()) {
+        await page.emulateMedia({ reducedMotion: 'reduce' })
+        await expect(page.locator('.trick-lightning-bolt')).toHaveCSS('animation-name', 'none')
+        await expect(page.locator('.trick-play.is-winner .played-card')).toHaveCSS(
+          'animation-name',
+          'none',
+        )
+        await expect(activeVirusEyes.first()).toHaveCSS('animation-name', 'none')
+        checkedReducedMotion = true
+      }
       await continueButton.click()
       continue
     }
@@ -319,7 +413,15 @@ test('plays through Joker choice, Virus movement, and final-screen actions', asy
   await expect(playAgain).toBeVisible()
   expect(sawJokerChoice).toBe(true)
   expect(sawVirusMovement).toBe(true)
+  expect(sawTrickLightning).toBe(true)
+  expect(sawActiveVirusBlink).toBe(true)
+  expect(checkedReducedMotion).toBe(true)
   await expect(page.getByRole('region', { name: 'Game score' })).toBeVisible()
+  await page.getByRole('button', { name: 'Replay match', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Match replay controls' })).toBeVisible()
+  await page.getByRole('button', { name: 'Go to replay start' }).click()
+  await expect(page.locator('.replay-inspector pre')).toContainText('"totalTricksPlayed": 0')
+  await page.getByRole('button', { name: 'Return to live match' }).click()
 
   const gameLog = page.getByRole('button', { name: 'Game log' })
   await expect(gameLog).toHaveAttribute('aria-expanded', 'true')

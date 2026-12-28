@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createNewGame } from './engine'
+import { createNewGame, revealTurn } from './engine'
+import { appendReplayFrame, createReplayHistory } from './replay'
 import { MATCH_SAVE_KEY, readMatchSave, writeMatchSave } from './save'
 import type { Player } from './types'
 
@@ -23,13 +24,20 @@ describe('match save storage', () => {
     const storage = createStorage()
     const game = createNewGame(players, () => 0, {
       virusAbilitiesEnabled: true,
-      debugVirusAbility: 'expose-virus',
-    })
+      debugVirusAbility: "expose-virus",
+    });
+    const replayHistory = appendReplayFrame(
+      createReplayHistory(game),
+      revealTurn(game),
+      'Turn revealed',
+    )
+    
     const result = writeMatchSave({
       game,
       seenTrick: 0,
       difficulty: 'hard',
       specimenAssignments: { 'virus-1': 'round' },
+      replayHistory,
     }, storage)
 
     expect(result.status).toBe('saved')
@@ -40,8 +48,27 @@ describe('match save storage', () => {
         seenTrick: 0,
         difficulty: 'hard',
         specimenAssignments: { 'virus-1': 'round' },
+        replayHistory,
       },
     })
+  })
+
+  it('rejects malformed replay checkpoints', () => {
+    const game = createNewGame(players, () => 0)
+    const replayHistory = createReplayHistory(game)
+    const invalidHistory = {
+      ...replayHistory,
+      frames: [{ ...replayHistory.frames[0], logLength: replayHistory.log.length + 1 }],
+    }
+    const storage = createStorage()
+    writeMatchSave({
+      game,
+      seenTrick: 0,
+      difficulty: 'normal',
+      replayHistory: invalidHistory,
+    }, storage)
+
+    expect(readMatchSave(storage)).toMatchObject({ status: 'invalid' })
   })
 
   it('loads earlier saves with Virus Abilities disabled', () => {
