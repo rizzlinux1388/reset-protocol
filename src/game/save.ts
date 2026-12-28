@@ -198,6 +198,7 @@ function isGameState(value: unknown): value is GameState {
   return (virusMovementMode === 'all' || virusMovementMode === 'one')
     && typeof value.destroyCardMode === 'boolean'
     && typeof value.virusAbilitiesEnabled === 'boolean'
+    && (value.debugVirusAbility === null || isVirusAbilityId(value.debugVirusAbility))
     && (value.roundVirusAbility === null || isVirusAbilityId(value.roundVirusAbility))
     && (value.virusAbilitiesEnabled ? value.roundVirusAbility !== null : value.roundVirusAbility === null)
     && hasKeysForPlayers(hands, playerIds)
@@ -266,6 +267,7 @@ function normalizeGameState(value: unknown): GameState | null {
   const game = {
     ...value,
     virusAbilitiesEnabled: value.virusAbilitiesEnabled === undefined ? false : value.virusAbilitiesEnabled,
+    debugVirusAbility: value.debugVirusAbility === undefined ? null : value.debugVirusAbility,
     roundVirusAbility: value.roundVirusAbility === undefined ? null : value.roundVirusAbility,
     trickStartCaptured: value.trickStartCaptured !== undefined
       ? value.trickStartCaptured

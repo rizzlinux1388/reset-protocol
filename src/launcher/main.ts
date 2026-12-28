@@ -11,6 +11,7 @@ import {
   playCard,
   revealJokerChoice,
   revealTurn,
+  setDebugVirusAbility,
   setJokerSide,
   startNextRound,
 } from '../game/engine'
@@ -80,8 +81,17 @@ const settings: LauncherSettings = {
   movement: 'all',
   destroy: false,
   virusAbilities: false,
+  debugVirusAbility: null,
   theme: savedTheme(),
 }
+
+const DEBUG_ABILITY_OPTIONS: Array<GameState['debugVirusAbility']> = [
+  null,
+  'reverse-hierarchy',
+  'reset-virus',
+  'expose-virus',
+  'destroy-own-play',
+]
 
 let game: GameState | null = null
 let replayHistory: ReplayHistory | null = null
@@ -136,6 +146,16 @@ function updateGame(next: GameState): void {
   persistGame()
 }
 
+function cycleDebugVirusAbility(direction: -1 | 1): void {
+  const index = DEBUG_ABILITY_OPTIONS.indexOf(settings.debugVirusAbility)
+  const nextIndex = (index + direction + DEBUG_ABILITY_OPTIONS.length) % DEBUG_ABILITY_OPTIONS.length
+  const ability = DEBUG_ABILITY_OPTIONS[nextIndex]
+  settings.debugVirusAbility = ability
+  if (game?.phase === 'round-complete') {
+    updateGame(setDebugVirusAbility(game, ability))
+  }
+}
+
 function persistGame(): void {
   if (!game) return
   const result = writeMatchSave({
@@ -159,7 +179,8 @@ function startGame(): void {
   const next = createNewGame(makePlayers(settings.name), Math.random, {
     virusMovementMode: settings.movement,
     destroyCardMode: settings.destroy,
-    virusAbilitiesEnabled: settings.virusAbilities,
+    virusAbilitiesEnabled: settings.virusAbilities || settings.debugVirusAbility !== null,
+    debugVirusAbility: settings.debugVirusAbility,
   })
   game = next
   replayHistory = createReplayHistory(next)
@@ -195,6 +216,10 @@ function handleAction(action: string): void {
     setTheme(action.slice('theme:'.length) as LauncherTheme)
   } else if (action.startsWith('movement:')) {
     settings.movement = action.slice('movement:'.length) as LauncherSettings['movement']
+  } else if (action === 'debug-ability:prev') {
+    cycleDebugVirusAbility(-1)
+  } else if (action === 'debug-ability:next') {
+    cycleDebugVirusAbility(1)
   } else if (action.startsWith('destroy:') && action !== 'destroy:on' && action !== 'destroy:off') {
     if (game?.phase === 'destroy-choice') {
       updateGame(chooseDestroyTarget(game, action.slice('destroy:'.length)))
@@ -207,6 +232,7 @@ function handleAction(action: string): void {
     settings.virusAbilities = true
   } else if (action === 'abilities:off') {
     settings.virusAbilities = false
+    settings.debugVirusAbility = null
   } else if (action === 'ability:use' && game?.phase === 'playing') {
     updateGame(activateVirusAbility(game))
   } else if (action.startsWith('ability-target:') && game?.phase === 'playing') {
@@ -254,6 +280,7 @@ function handleAction(action: string): void {
     settings.movement = savedMatch.game.virusMovementMode
     settings.destroy = savedMatch.game.destroyCardMode
     settings.virusAbilities = savedMatch.game.virusAbilitiesEnabled
+    settings.debugVirusAbility = savedMatch.game.debugVirusAbility
     overlay = 'none'
     selectedId = ''
     persistGame()

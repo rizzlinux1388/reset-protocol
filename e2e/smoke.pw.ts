@@ -113,6 +113,23 @@ test('Virus Abilities mode is optional and saves the shared round ability', asyn
   ).toBe(false)
 })
 
+test('debug mode forces the selected Virus ability and saves the override', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Debug ability').selectOption('expose-virus')
+  await expect(page.getByRole('group', { name: 'Virus abilities mode' }).getByRole('button', { name: 'On' }))
+    .toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Deal the cards' }).click()
+
+  const panel = page.getByRole('region', { name: 'Round Virus ability' })
+  await expect(panel.getByRole('heading', { name: 'Expose an opponent Virus' })).toBeVisible()
+  await expect.poll(() =>
+    page.evaluate(() => {
+      const saved = JSON.parse(localStorage.getItem('reset-protocol-match-v1') ?? '{}')
+      return [saved.game?.debugVirusAbility, saved.game?.roundVirusAbility]
+    }),
+  ).toEqual(['expose-virus', 'expose-virus'])
+})
+
 test('gamepad directions move focus and select activates the focused control', async ({ page }) => {
   await page.addInitScript(() => {
     const pad = {

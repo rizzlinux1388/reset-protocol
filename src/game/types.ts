@@ -11,6 +11,7 @@ export interface GameOptions {
   virusMovementMode?: VirusMovementMode
   destroyCardMode?: boolean
   virusAbilitiesEnabled?: boolean
+  debugVirusAbility?: VirusAbilityId | null
 }
 
 export interface Player {
@@ -99,6 +100,7 @@ export interface GameState {
   virusMovementMode: VirusMovementMode
   destroyCardMode: boolean
   virusAbilitiesEnabled: boolean
+  debugVirusAbility: VirusAbilityId | null
   roundVirusAbility: VirusAbilityId | null
   hands: Record<PlayerId, HandItem[]>
   jokerSideByPlayer: Record<PlayerId, JokerSide>

@@ -950,6 +950,30 @@
   line-height: 1.5;
 }
 
+.debug-ability-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #46564a;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.debug-ability-control select {
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #d5d9cf;
+  border-radius: 6px;
+  background: #fffefa;
+  color: #39483d;
+  font: inherit;
+}
+
+.debug-ability-control--round {
+  margin: 20px 0;
+}
+
 .rules-section {
   width: min(100% - 40px, 1080px);
   margin: 22px auto 36px;
