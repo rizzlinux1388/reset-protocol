@@ -27,7 +27,7 @@ export function RulesSection({
         <section className="rules-signature">
           <h3>High wins. Low can catch the Virus.</h3>
           <p>
-            The highest unique value wins the trick; the lowest can receive an exposed Active Virus.
+            The highest unique value wins the trick; the lowest can receive an exposed Virus.
             Winning can also push your own Virus toward exposure.
           </p>
         </section>
@@ -80,11 +80,14 @@ export function RulesSection({
             the far left becomes Active.
           </p>
           <p>
-            At the start of a trick, already Active Viruses in the exposed far-left group are marked.
-            After movement, one per owner transfers to the player of the lowest valid value; if that
-            player owns it, it resets to the far right. Newly exposed or moved Viruses wait until the
-            next trick to transfer. A received Virus is Active at the far right and must move back to
-            the exposed end before it can transfer again. Canceled tricks stop movement, transfer, and reset.
+            After movement, every Virus in the exposed far-left group is eligible regardless of
+            Active or Dormant status, including Viruses exposed when cards are played, by a triple, or
+            moved there this trick. In One mode, the leftmost exposed Virus per owner transfers or
+            resets; in All mode, every exposed Virus per owner does. The lowest player receives each
+            eligible Virus unless they own it, in which case it resets to the far right. A Virus
+            spent on an ability remains eligible if still exposed. A received Virus is Active at the
+            far right and must move back to the exposed end before it can transfer again. Canceled
+            tricks stop movement, transfer, and reset.
           </p>
           <p>
             If number cards separate your Viruses, play those cards first. Otherwise, play to the right

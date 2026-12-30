@@ -22,8 +22,8 @@ export function formatVirusEvent(event: VirusEvent, players: readonly Player[]):
       return `${name(event.playerId)}'s ${virusLabel(event.virusId)} moved left ${distance} ${distance === 1 ? 'slot' : 'slots'} (${slot(event.fromIndex)} to ${slot(event.toIndex)}) after a movement spread of ${event.steps}${event.activated ? '; it became Active.' : '.'}`
     }
     case 'transfer':
-      return `${name(event.fromId)}'s Active ${virusLabel(event.virusId)} transferred to ${name(event.toId)} (${slot(event.fromIndex)} to ${slot(event.toIndex)}).`
+      return `${name(event.fromId)}'s ${virusLabel(event.virusId)} transferred to ${name(event.toId)} (${slot(event.fromIndex)} to ${slot(event.toIndex)}).`
     case 'reset':
-      return `${name(event.playerId)}'s Active ${virusLabel(event.virusId)} reset to the far right (${slot(event.fromIndex)} to ${slot(event.toIndex)}).`
+      return `${name(event.playerId)}'s ${virusLabel(event.virusId)} reset to the far right (${slot(event.fromIndex)} to ${slot(event.toIndex)}).`
   }
 }

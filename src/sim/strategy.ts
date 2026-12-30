@@ -44,20 +44,22 @@ export interface GoalContext {
   me: PlayerId
   myViruses: number
   myDormant: number
-  activeOwners: PlayerId[]
+  exposedVirusCounts: Record<PlayerId, number>
 }
 
 export function goalContext(state: GameState, me: PlayerId): GoalContext {
-  // Only a Virus in the far-left run of the hand is exposed and can transfer.
-  const owners = state.players.filter((player) => {
-    const first = state.hands[player.id][0]
-    return first?.kind === 'virus' && first.active
-  })
+  const exposedVirusCounts = Object.fromEntries(state.players.map((player) => {
+    const hand = state.hands[player.id]
+    const exposedEnd = hand.findIndex((item) => item.kind !== 'virus')
+    const exposed = (exposedEnd < 0 ? hand : hand.slice(0, exposedEnd))
+      .filter((item) => item.kind === 'virus').length
+    return [player.id, state.virusMovementMode === 'all' ? exposed : Math.min(exposed, 1)]
+  }))
   return {
     me,
     myViruses: state.hands[me].filter((item) => item.kind === 'virus').length,
     myDormant: state.hands[me].filter((item) => item.kind === 'virus' && !item.active).length,
-    activeOwners: owners.map((player) => player.id),
+    exposedVirusCounts,
   }
 }
 
@@ -117,12 +119,16 @@ export function scoreOutcome(
   outcome: TrickEvaluation,
   params: GoalParams = DEFAULT_PARAMS,
 ): number {
-  const { me, myViruses, myDormant, activeOwners } = context
+  const { me, myViruses, myDormant, exposedVirusCounts } = context
   if (outcome.canceled) return 0
   const wins = outcome.winnerId === me
   const lowest = outcome.lowestId === me
-  const received = lowest ? activeOwners.filter((owner) => owner !== me).length : 0
-  const shed = activeOwners.includes(me) && !lowest ? 1 : 0
+  const received = lowest
+    ? Object.entries(exposedVirusCounts)
+      .filter(([owner]) => owner !== me)
+      .reduce((count, [, exposed]) => count + exposed, 0)
+    : 0
+  const shed = lowest ? 0 : exposedVirusCounts[me]
 
   if (goal === 'collect') {
     // The collecting win needs all four Viruses Active, so a held Dormant Virus must be moved left or regained.
@@ -258,7 +264,9 @@ function tacticalScorer(state: GameState, playerId: PlayerId, params: GoalParams
     return [player.id, { viruses: viruses.length, dormant: viruses.filter((item) => !item.active).length }]
   }))
   const goal: Goal = context.myViruses === 0 ? 'purge' : 'collect'
-  const opponentsActive = context.activeOwners.filter((owner) => owner !== playerId).length
+  const opponentsExposed = Object.entries(context.exposedVirusCounts)
+    .filter(([owner]) => owner !== playerId)
+    .reduce((count, [, exposed]) => count + exposed, 0)
 
   return (plays) => {
     const outcome = evaluateTrick(plays)
@@ -269,12 +277,14 @@ function tacticalScorer(state: GameState, playerId: PlayerId, params: GoalParams
       if ((seats.get(exposed)?.dormant ?? 0) === 0) continue
       score += exposed === playerId ? -params.tripleSelf : params.tripleOpponent
     }
-    if (myValue !== null && myValue <= 1 && opponentsActive === 0) score -= params.hoardPenalty
+    if (myValue !== null && myValue <= 1 && opponentsExposed === 0) score -= params.hoardPenalty
 
     const taker = outcome.lowestId
     if (taker && taker !== playerId) {
       const seat = seats.get(taker)
-      const incoming = context.activeOwners.filter((owner) => owner !== taker).length
+      const incoming = Object.entries(context.exposedVirusCounts)
+        .filter(([owner]) => owner !== taker)
+        .reduce((count, [, exposed]) => count + exposed, 0)
       if (seat && seat.dormant === 0 && seat.viruses + incoming === 4) score -= params.defendPenalty
     }
     return score
@@ -305,7 +315,9 @@ function quietStreakScorer(state: GameState, playerId: PlayerId, params: GoalPar
   const context = goalContext(state, playerId)
   const streak = state.quietTrickStreaks[playerId] ?? 0
   const weight = 1 + streak * params.hideStreakScale
-  const others = context.activeOwners.filter((owner) => owner !== playerId).length
+  const others = Object.entries(context.exposedVirusCounts)
+    .filter(([owner]) => owner !== playerId)
+    .reduce((count, [, exposed]) => count + exposed, 0)
 
   return (plays) => {
     const outcome = evaluateTrick(plays)

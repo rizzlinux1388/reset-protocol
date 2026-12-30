@@ -109,7 +109,7 @@ function playFourCards(state: GameState): GameState {
   let next = state
   for (let index = 0; index < players.length; index += 1) {
     next = revealTurn(next)
-    const card = next.hands[next.currentPlayerId].find((item) => item.kind !== 'virus')
+    const card = getPlayableCards(next, next.currentPlayerId)[0]
     if (!card) throw new Error('Expected a playable card.')
     next = playCard(next, card.id)
   }
@@ -389,16 +389,30 @@ describe('trick resolution', () => {
     expect(state.leaderPlayerId).toBe('p2')
   })
 
-  it('exposes the first two players when the third matching card is played', () => {
+  it('transfers newly exposed Viruses from the first two players when a triple is played', () => {
     const state = playFourCards(stateWithCards([4, 4, 4, 7]))
 
     expect(state.lastOutcome).toMatchObject({
       winnerId: 'p4',
       exposedPlayerIds: ['p1', 'p2'],
     })
-    expect(state.hands.p1[0]).toMatchObject({ kind: 'virus', active: true })
-    expect(state.hands.p2.find((item) => item.kind === 'virus')).toMatchObject({ active: true })
-    expect(state.hands.p4.find((item) => item.kind === 'virus')).toMatchObject({ active: false })
+    expect(state.lastOutcome?.virusEvents).toContainEqual(expect.objectContaining({
+      type: 'transfer',
+      fromId: 'p1',
+      toId: 'p4',
+    }))
+    expect(state.lastOutcome?.virusEvents).toContainEqual(expect.objectContaining({
+      type: 'transfer',
+      fromId: 'p2',
+      toId: 'p4',
+    }))
+    const p4Reset = state.lastOutcome?.virusEvents.find(
+      (event) => event.type === 'reset' && event.playerId === 'p4',
+    )
+    expect(p4Reset).toBeDefined()
+    if (p4Reset?.type === 'reset') {
+      expect(state.hands.p4.find((item) => item.id === p4Reset.virusId)).toMatchObject({ active: false })
+    }
   })
 
   it('records canceled players, virus events and log lines for the trick', () => {
@@ -424,7 +438,7 @@ describe('trick resolution', () => {
     })
   })
 
-  it('moves the winner Virus by its single valid value while transferring from exposed owners', () => {
+  it('transfers newly exposed Viruses after moving the winner Virus', () => {
     let state = stateWithCards([6, 3, 3, 'joker'])
     const p1Card = state.hands.p1.find((item): item is PlayCard => item.kind !== 'virus')
     const p1Virus = state.hands.p1.find((item): item is VirusCard => item.kind === 'virus')
@@ -464,6 +478,8 @@ describe('trick resolution', () => {
     expect(state.lastOutcome?.virusEvents.map((event) => event.type)).toEqual([
       'expose',
       'move',
+      'reset',
+      'transfer',
       'transfer',
       'transfer',
     ])
@@ -478,6 +494,11 @@ describe('trick resolution', () => {
     expect(state.hands.p1.find((item) => item.id === p1Virus.id)).toMatchObject({ active: true })
     expect(state.lastOutcome?.virusEvents).toContainEqual(expect.objectContaining({
       type: 'transfer',
+      fromId: 'p2',
+      toId: 'p1',
+    }))
+    expect(state.lastOutcome?.virusEvents).toContainEqual(expect.objectContaining({
+      type: 'transfer',
       fromId: 'p3',
       toId: 'p1',
     }))
@@ -488,7 +509,46 @@ describe('trick resolution', () => {
     }))
   })
 
-  it('does not activate a winner Virus already at the far left when a triple adds movement spread', () => {
+  it.each([
+    { mode: 'one', expectedTransfers: ['virus-2'] },
+    { mode: 'all', expectedTransfers: ['virus-2', 'virus-1'] },
+  ] as const)('transfers exposed Viruses per owner in $mode mode', ({ mode, expectedTransfers }) => {
+    let state = stateWithCards([0, 1, 2, 3])
+    const p1Virus = state.hands.p1.find((item): item is VirusCard => item.kind === 'virus')
+    const p2Virus = state.hands.p2.find((item): item is VirusCard => item.kind === 'virus')
+    const p4Card = state.hands.p4.find((item): item is PlayCard => item.kind !== 'virus')
+    const p4Virus = state.hands.p4.find((item): item is VirusCard => item.kind === 'virus')
+    const extraCards = state.drawPile.slice(0, 3)
+    if (!p1Virus || !p2Virus || !p4Card || !p4Virus || extraCards.length !== 3) {
+      throw new Error('Expected Virus cards, a Player 4 card, and extra cards.')
+    }
+
+    state = {
+      ...state,
+      virusMovementMode: mode,
+      drawPile: state.drawPile.slice(3),
+      hands: {
+        ...state.hands,
+        p1: state.hands.p1.filter((item) => item.id !== p1Virus.id),
+        p2: [
+          { ...p2Virus, active: true },
+          { ...p1Virus, ownerId: 'p2', active: false },
+          ...state.hands.p2.filter((item) => item.id !== p2Virus.id),
+        ],
+        p4: [p4Card, ...extraCards, p4Virus],
+      },
+    }
+    state = playFourCards(state)
+
+    const transfers = state.lastOutcome?.virusEvents
+      .filter((event) => event.type === 'transfer')
+      .filter((event) => event.fromId === 'p2')
+      .map((event) => event.virusId)
+    expect(transfers).toEqual(expectedTransfers)
+    expect(state.hands.p2.some((item) => item.id === p1Virus.id)).toBe(mode === 'one')
+  })
+
+  it('transfers triple-exposed Viruses and resets the low player’s exposed Virus', () => {
     let state = playFourCards(stateWithCards([7, 7, 2, 'joker']))
     expect(state.phase).toBe('joker-handoff')
     state = revealJokerChoice(state)
@@ -500,9 +560,27 @@ describe('trick resolution', () => {
       lowestValue: 2,
       exposedPlayerIds: ['p1', 'p2'],
     })
-    expect(state.hands.p1.find((item): item is VirusCard => item.kind === 'virus')).toMatchObject({ active: true })
-    expect(state.hands.p2.find((item): item is VirusCard => item.kind === 'virus')).toMatchObject({ active: true })
-    expect(state.hands.p3.find((item): item is VirusCard => item.kind === 'virus')).toMatchObject({ active: false })
+    const p3Reset = state.lastOutcome?.virusEvents.find(
+      (event) => event.type === 'reset' && event.playerId === 'p3',
+    )
+    expect(p3Reset).toBeDefined()
+    if (p3Reset?.type === 'reset') {
+      expect(state.hands.p3.find((item) => item.id === p3Reset.virusId)).toMatchObject({ active: false })
+    }
+    expect(state.lastOutcome?.virusEvents).toContainEqual(expect.objectContaining({
+      type: 'transfer',
+      fromId: 'p1',
+      toId: 'p3',
+    }))
+    expect(state.lastOutcome?.virusEvents).toContainEqual(expect.objectContaining({
+      type: 'transfer',
+      fromId: 'p2',
+      toId: 'p3',
+    }))
+    expect(state.lastOutcome?.virusEvents).toContainEqual(expect.objectContaining({
+      type: 'reset',
+      playerId: 'p3',
+    }))
     expect(state.log).toContainEqual(expect.objectContaining({
       kind: 'virus-expose',
       text: expect.stringContaining('third matching 7'),
@@ -510,7 +588,7 @@ describe('trick resolution', () => {
     expect(state.log.some((entry) => entry.kind === 'virus-move' && entry.text.includes('Player 3'))).toBe(false)
   })
 
-  it('transfers one Active Virus per owner to the lowest valid player', () => {
+  it('transfers exposed Viruses per owner to the lowest valid player', () => {
     let state = stateWithCards([0, 1, 2, 3])
     state = {
       ...state,
@@ -545,8 +623,7 @@ describe('trick resolution', () => {
     state = playFourCards(state)
 
     expect(state.lastOutcome?.winnerId).toBe('p4')
-    expect(state.hands.p4.find((item) => item.kind === 'virus')).toMatchObject({ active: true })
-    expect(state.hands.p4[0].kind).toBe('virus')
+    expect(state.hands.p1.find((item) => item.id === p4Virus.id)).toMatchObject({ kind: 'virus', active: true })
     expect(state.lastOutcome?.virusEvents).toContainEqual(expect.objectContaining({
       type: 'move',
       playerId: 'p4',
@@ -570,9 +647,10 @@ describe('trick resolution', () => {
       { virusId: 'virus-4', fromIndex: 2, toIndex: 0, activated: true },
       { virusId: 'virus-1', fromIndex: 3, toIndex: 1, activated: false },
     ])
-    expect(state.hands.p4.slice(0, 2).map((item) => item.id)).toEqual(['virus-4', 'virus-1'])
-    expect(state.hands.p4[0]).toMatchObject({ active: true })
-    expect(state.hands.p4[1]).toMatchObject({ active: false })
+    expect(state.lastOutcome?.virusEvents
+      .filter((event) => event.type === 'transfer' && event.fromId === 'p4')
+      .map((event) => event.virusId)).toEqual(['virus-4', 'virus-1'])
+    expect(state.hands.p1.filter((item) => item.kind === 'virus')).toHaveLength(4)
   })
 
   it('moves only the leftmost Virus in One mode', () => {
@@ -582,15 +660,16 @@ describe('trick resolution', () => {
     expect(movedViruses).toMatchObject([
       { virusId: 'virus-4', fromIndex: 2, toIndex: 0, activated: true },
     ])
-    expect(state.hands.p4.map((item) => item.id)).toEqual([
-      'virus-4',
-      expect.any(String),
-      expect.any(String),
-      'virus-1',
-    ])
+    expect(state.lastOutcome?.virusEvents).toContainEqual(expect.objectContaining({
+      type: 'transfer',
+      fromId: 'p4',
+      toId: 'p1',
+      virusId: 'virus-4',
+    }))
+    expect(state.hands.p4.some((item) => item.id === 'virus-1')).toBe(true)
   })
 
-  it('transfers no more than one Active Virus from any owner in a trick', () => {
+  it('transfers every exposed Virus per owner in All mode', () => {
     let state = stateWithCards([0, 1, 2, 3])
     const viruses = players.flatMap((player) =>
       state.hands[player.id].filter((item): item is VirusCard => item.kind === 'virus'),
@@ -615,10 +694,10 @@ describe('trick resolution', () => {
     }
     state = playFourCards(state)
 
-    expect(virusCounts(state)).toEqual({ p1: 3, p2: 1, p3: 0, p4: 0 })
+    expect(virusCounts(state)).toEqual({ p1: 4, p2: 0, p3: 0, p4: 0 })
   })
 
-  it('does not transfer an Active Virus that has not reached the far left', () => {
+  it('transfers Viruses exposed by playing the card in front of them', () => {
     let state = stateWithCards([0, 1, 2, 3])
     state = {
       ...state,
@@ -631,7 +710,7 @@ describe('trick resolution', () => {
     }
     state = playFourCards(state)
 
-    expect(virusCounts(state)).toEqual({ p1: 1, p2: 1, p3: 1, p4: 1 })
+    expect(virusCounts(state)).toEqual({ p1: 4, p2: 0, p3: 0, p4: 0 })
   })
 
   it('does not transfer Active Viruses or change the lead on a canceled trick', () => {
@@ -661,24 +740,33 @@ describe('trick resolution', () => {
 
   it('tracks a zero-Virus quiet streak across tricks', () => {
     let state = stateWithCards([0, 1, 2, 3])
+    const extraCards = state.drawPile.slice(0, 6)
     const viruses = players.flatMap((player) =>
       state.hands[player.id].filter((item): item is VirusCard => item.kind === 'virus'),
     )
+    const cards = Object.fromEntries(players.map((player) => [
+      player.id,
+      state.hands[player.id].find((item): item is PlayCard => item.kind !== 'virus')!,
+    ]))
     state = {
       ...state,
+      drawPile: state.drawPile.slice(6),
       hands: {
-        p1: state.hands.p1.filter((item) => item.kind !== 'virus'),
+        p1: [cards.p1],
         p2: [
-          ...state.hands.p2.filter((item) => item.kind !== 'virus'),
+          extraCards[0],
           ...viruses.slice(0, 2).map((virus) => ({ ...virus, ownerId: 'p2' })),
+          cards.p2,
         ],
         p3: [
-          ...state.hands.p3.filter((item) => item.kind !== 'virus'),
+          extraCards[1],
           { ...viruses[2], ownerId: 'p3' },
+          cards.p3,
         ],
         p4: [
-          ...state.hands.p4.filter((item) => item.kind !== 'virus'),
+          ...extraCards.slice(2, 6),
           { ...viruses[3], ownerId: 'p4' },
+          cards.p4,
         ],
       },
       quietTrickStreaks: { p1: 9, p2: 0, p3: 0, p4: 0 },

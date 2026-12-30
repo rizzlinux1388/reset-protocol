@@ -263,8 +263,7 @@ function snapshotTrickStart(state: GameState): Pick<GameState, 'trickStartVirusI
 
   for (const player of state.players) {
     counts[player.id] = state.hands[player.id].filter((item) => item.kind === 'virus').length
-    // Only a Virus that sits in the far-left run of Viruses is exposed enough to transfer.
-    // A received Virus lands on the far right, so it must work its way left first.
+    // Capture the leftmost Active Virus for the trick-start snapshot.
     const hand = state.hands[player.id]
     const exposedRun = hand.findIndex((item) => item.kind !== 'virus')
     const exposed = (exposedRun < 0 ? hand : hand.slice(0, exposedRun)).filter(
@@ -780,28 +779,35 @@ function resolveCompletedTrick(state: GameState): GameState {
       virusEvents.push({ type: 'move', playerId: winnerId, steps, ...movement })
     }
 
-    const activeOwners = [...new Set(state.trickStartVirusIds.map((entry) => entry.ownerId))]
-    for (const ownerId of activeOwners) {
-      const activeVirus = state.trickStartVirusIds.find((entry) => entry.ownerId === ownerId)
-      if (!activeVirus || !lowestPlayerId) continue
+    const exposedViruses = state.players.flatMap((player) => {
+      const hand = hands[player.id]
+      const exposedEnd = hand.findIndex((item) => item.kind !== 'virus')
+      const exposed = (exposedEnd < 0 ? hand : hand.slice(0, exposedEnd))
+        .filter((item): item is VirusCard => item.kind === 'virus')
+      const eligible = state.virusMovementMode === 'all' ? exposed : exposed.slice(0, 1)
+      return eligible.map((virus) => ({ ownerId: player.id, virusId: virus.id }))
+    })
+    for (const exposedVirus of exposedViruses) {
+      const { ownerId, virusId } = exposedVirus
+      if (!lowestPlayerId) continue
       if (ownerId === lowestPlayerId) {
-        const reset = moveVirusToRight(hands, ownerId, activeVirus.virusId)
+        const reset = moveVirusToRight(hands, ownerId, virusId)
         if (reset) {
           virusEvents.push({
             type: 'reset',
             playerId: ownerId,
-            virusId: activeVirus.virusId,
+            virusId,
             ...reset,
           })
         }
       } else {
-        const transfer = transferVirus(hands, ownerId, lowestPlayerId, activeVirus.virusId)
+        const transfer = transferVirus(hands, ownerId, lowestPlayerId, virusId)
         if (transfer) {
           virusEvents.push({
             type: 'transfer',
             fromId: ownerId,
             toId: lowestPlayerId,
-            virusId: activeVirus.virusId,
+            virusId,
             ...transfer,
           })
         }
@@ -816,9 +822,9 @@ function resolveCompletedTrick(state: GameState): GameState {
   const virusCountsAfter = getVirusCounts(state.players, hands)
   const nextQuietStreaks = Object.fromEntries(state.players.map((player) => {
     const id = player.id
-    const receivedVirus = lowestPlayerId === id
-      && !fullyCanceled
-      && state.trickStartVirusIds.some((entry) => entry.ownerId !== id)
+    const receivedVirus = virusEvents.some(
+      (event) => event.type === 'transfer' && event.toId === id,
+    )
     const quiet = virusCountsBefore[id] === 0
       && virusCountsAfter[id] === 0
       && winnerId !== id

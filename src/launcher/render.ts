@@ -132,7 +132,8 @@ const RULE_PAGES = [
       'Three matching cards expose the Dormant Viruses of the first two players who matched, even if the trick is canceled.',
       'After a non-canceled trick, the winner moves the leftmost uninterrupted Virus group left by the spread between valid values. A triple contributes to the spread but cannot win.',
       'All mode moves the whole group; One mode moves only its leftmost Virus. A Virus reaching the far left becomes Active.',
-      'At trick start, an Active Virus in the exposed far-left group may transfer to the low-value player. If that player owns it, it resets to the far right. Newly exposed or moved Viruses wait until the next trick.',
+      'After movement, every Virus in the exposed far-left group is eligible regardless of Active/Dormant status, including Viruses exposed by plays or triples, or moved there this trick.',
+      'One mode transfers or resets the leftmost exposed Virus per owner; All mode does so for every exposed Virus. The low player receives them unless they own them, in which case they reset to the far right.',
     ],
   },
   {
@@ -347,7 +348,7 @@ function setupScreen(
   text(ctx, 'VIRUS MOVEMENT', 40, 286, 10, p.muted, 700)
   button(ctx, controls, view, p, 'movement-all', 'ALL ELIGIBLE', 40, 295, 114, 29, 'movement:all', view.settings.movement === 'all')
   button(ctx, controls, view, p, 'movement-one', 'ONE VIRUS', 160, 295, 104, 29, 'movement:one', view.settings.movement === 'one')
-  text(ctx, 'All moves the group; One moves one Virus.', 40, 341, 10, p.muted)
+  wrapText(ctx, 'All moves the group and transfers all exposed; One moves one and transfers one per owner.', 40, 341, 260, 12, p.muted, 9)
   text(ctx, 'DESTROY CARD', 330, 286, 10, p.muted, 700)
   button(ctx, controls, view, p, 'destroy-off', 'OFF', 330, 295, 62, 29, 'destroy:off', !view.settings.destroy)
   button(ctx, controls, view, p, 'destroy-on', 'ON', 398, 295, 62, 29, 'destroy:on', view.settings.destroy)

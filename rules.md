@@ -53,19 +53,20 @@ return to the deck at round end.
 ## The moving Virus
 
 A Virus becomes Active when exposed at the far left. Active status normally lasts for the game, but
-an ability can turn it Dormant again. At the start of each trick, note each player's already-Active
-Viruses in the uninterrupted group at the far left. After a non-canceled trick, the winner moves
-the leftmost uninterrupted Virus group left by
+an ability can turn it Dormant again. After a non-canceled trick, the winner moves the leftmost
+uninterrupted Virus group left by
 the spread between valid values. If only one valid value remains, that value is the movement
 distance. **All** moves the whole group; **One** moves only its leftmost Virus. A triple counts
 toward the spread.
 
-After movement, one already-exposed Virus per owner transfers to the player of the lowest valid
-value. If that player owns it, the Virus resets to the far right. Newly exposed or moved Viruses
-wait until the next trick to transfer. A Virus spent on an ability cannot transfer that trick. A
-received Virus is Active at the far right and must move
-back to the exposed end before it can transfer again. A canceled trick has no movement, transfer,
-or reset; a triple can still expose Dormant Viruses.
+After movement, every Virus in the exposed far-left group is eligible, regardless of Active or
+Dormant status. This includes Viruses exposed when cards are played, by a triple, or moved to the far
+left during that trick. In **One** mode, the leftmost exposed Virus per owner transfers or resets;
+in **All** mode, every exposed Virus per owner does. Each eligible Virus transfers to the player of the lowest valid
+value, or resets to the far right if its owner is that player. A Virus spent on an ability remains
+eligible if it is still exposed. A received Virus is Active at the far right and must move back to
+the exposed end before it can transfer again. A canceled trick has no movement, transfer, or reset;
+a triple can still expose Dormant Viruses.
 
 ## Optional Virus Abilities mode
 

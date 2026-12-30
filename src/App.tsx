@@ -825,7 +825,10 @@ function SetupScreen({
                 One
               </button>
             </div>
-            <p>All eligible Viruses move together; One moves the leftmost Virus.</p>
+            <p>
+              All moves the group and transfers every exposed Virus; One moves one and transfers one
+              per owner.
+            </p>
           </div>
 
           <div className="movement-setting">
@@ -1423,7 +1426,9 @@ function SpecimenIndex({
       </h2>
       <div hidden={!isOpen} id="specimen-index-content">
         <p className="specimen-index-legend">
-          These names describe artwork only, not different Virus types. Dormant Viruses have not been exposed or received. Active Viruses have been exposed or received and stay active; they can transfer only from the far-left group.
+          These names describe artwork only, not different Virus types. Active/Dormant marks Virus
+          state; transfer eligibility depends on position, and any Virus in the exposed far-left
+          group may transfer regardless of status.
         </p>
         <ul className="specimen-index-list">
           {SPECIMENS.map((specimen) => {
