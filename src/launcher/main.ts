@@ -110,6 +110,7 @@ let overlay: LauncherOverlay = 'none'
 let rulesPage = 0
 let logPage = 0
 let seenTrick = 0
+let movementReplayStartedAt = 0
 let connected = false
 let selectedId = 'start'
 let controls: LauncherControl[] = []
@@ -272,6 +273,12 @@ function handleAction(action: string): void {
   } else if (action === 'open-log') {
     logPage = 0
     overlay = 'log'
+  } else if (action === 'open-virus-replay' && game?.lastOutcome && pendingOutcome()) {
+    movementReplayStartedAt = Date.now()
+    overlay = 'virus-replay'
+    selectedId = 'virus-replay-back'
+  } else if (action === 'replay-virus-movement' && overlay === 'virus-replay') {
+    movementReplayStartedAt = Date.now()
   } else if (action === 'toggle-hands') {
     if (game && (overlay === 'none' || overlay === 'hands')) {
       overlay = overlay === 'hands' ? 'none' : 'hands'
@@ -279,6 +286,9 @@ function handleAction(action: string): void {
     }
   } else if (action === 'close-overlay') {
     overlay = 'none'
+  } else if (action === 'close-virus-replay') {
+    overlay = 'none'
+    selectedId = ''
   } else if (action === 'rules:prev') {
     rulesPage = Math.max(0, rulesPage - 1)
   } else if (action === 'rules:next') {
@@ -346,6 +356,8 @@ function getPreferredControl(): LauncherControl | undefined {
         ? ['name-done']
         : overlay === 'hands'
           ? ['hands-close']
+          : overlay === 'virus-replay'
+            ? ['virus-replay-back']
         : !game
           ? savedMatch ? ['resume-game'] : ['start']
           : pendingOutcome()
@@ -586,6 +598,7 @@ function frame(now: number): void {
     rulesPage,
     logPage,
     seenTrick,
+    movementReplayStartedAt,
     connected,
     resumeAvailable: savedMatch !== null,
     saveNotice,

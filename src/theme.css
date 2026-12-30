@@ -1092,6 +1092,7 @@
   display: block;
   width: 42px;
   height: 29px;
+  object-fit: contain;
   color: var(--brass);
   opacity: 0.78;
   transform: translateX(-50%);
@@ -1125,6 +1126,7 @@
   display: block;
   width: 29px;
   height: 19px;
+  object-fit: contain;
   color: var(--brass);
   opacity: 0.72;
   transform: translateX(-50%);
@@ -1428,15 +1430,15 @@
 
 [data-theme='victorian'] .game-layout--victorian {
   display: grid;
-  grid-template-areas: 'specimens table rail';
-  grid-template-columns: minmax(190px, 0.8fr) minmax(0, 3fr) minmax(250px, 1fr);
+  grid-template-areas: 'table rail';
+  grid-template-columns: minmax(0, 3fr) minmax(250px, 1fr);
   gap: 14px;
   align-items: start;
   width: min(calc(100% - 36px), 1680px);
 }
 
 [data-theme='victorian'] .game-layout--victorian .specimen-index {
-  grid-area: specimens;
+  display: none;
   margin-top: 258px;
   padding: 0;
   border: 1px solid var(--brass);
@@ -1573,11 +1575,14 @@
 }
 
 [data-theme='victorian'] .game-layout--victorian .victorian-live-score {
+  position: relative;
   overflow: hidden;
-  border: 1px solid var(--brass);
-  border-radius: 5px;
-  background: var(--paper-light);
-  box-shadow: 0 8px 22px rgba(8, 15, 10, 0.22);
+  min-height: 0;
+  aspect-ratio: 4 / 3;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   color: var(--ink);
 }
 
@@ -1585,7 +1590,8 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
   margin: 0;
-  padding: 0 8px;
+  padding: 54px 24px 12px;
+  background: transparent;
 }
 
 [data-theme='victorian'] .game-layout--victorian .scoreboard-player {
@@ -1617,14 +1623,16 @@
 }
 
 [data-theme='victorian'] .game-layout--victorian .game-log {
-  position: static;
+  position: relative;
   width: 100%;
   min-height: 0;
-  max-height: min(48vh, 420px);
+  max-height: none;
+  aspect-ratio: 46 / 67;
   margin: 0;
-  border-color: var(--brass);
-  border-radius: 5px;
-  background: var(--paper-light);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 [data-theme='victorian'] .game-layout--victorian .game-log.is-collapsed {
@@ -1643,23 +1651,8 @@
 @media (max-width: 1120px) {
   [data-theme='victorian'] .game-layout--victorian {
     grid-template-areas:
-      'specimens specimens'
       'table rail';
     grid-template-columns: minmax(0, 1fr) minmax(230px, 0.42fr);
-  }
-
-  [data-theme='victorian'] .game-layout--victorian .specimen-index {
-    margin-top: 38px;
-  }
-
-  [data-theme='victorian'] .game-layout--victorian .specimen-index-list {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-
-  [data-theme='victorian'] .game-layout--victorian .specimen-index-item {
-    flex-direction: column;
-    justify-content: center;
-    text-align: center;
   }
 
   [data-theme='victorian'] .game-layout--victorian .game-right-rail {
@@ -1670,25 +1663,11 @@
 @media (max-width: 760px) {
   [data-theme='victorian'] .game-layout--victorian {
     grid-template-areas:
-      'specimens'
       'table'
       'rail';
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     width: calc(100% - 22px);
-  }
-
-  [data-theme='victorian'] .game-layout--victorian .specimen-index {
-    margin-top: 16px;
-  }
-
-  [data-theme='victorian'] .game-layout--victorian .specimen-index-list {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  [data-theme='victorian'] .game-layout--victorian .specimen-index-item .specimen-art {
-    width: 36px;
-    height: 36px;
   }
 
   [data-theme='victorian'] .game-layout--victorian .game-content {
@@ -1699,13 +1678,42 @@
     margin-top: 0;
   }
 
-  [data-theme='victorian'] .game-layout--victorian .game-log {
-    max-height: 320px;
-  }
 }
 
 [data-theme='victorian'] .game-shell {
   background: transparent;
+}
+
+[data-theme='victorian'] .game-layout--victorian .trick-center {
+  width: min(580px, 72%);
+}
+
+[data-theme='victorian'] .game-layout--victorian .trick-cards {
+  min-height: 142px;
+}
+
+[data-theme='victorian'] .game-layout--victorian .trick-play {
+  width: 82px;
+  flex: 0 0 82px;
+}
+
+[data-theme='victorian'] .game-layout--victorian .trick-play-name {
+  max-width: 82px;
+}
+
+[data-theme='victorian'] .game-layout--victorian .played-card {
+  width: 66px;
+  height: 94px;
+}
+
+[data-theme='victorian'] .game-layout--victorian .played-card strong {
+  font-size: 31px;
+}
+
+[data-theme='victorian'] .game-layout--victorian .played-card .card-engraving--trick {
+  top: 7px;
+  width: 36px;
+  height: 25px;
 }
 
 [data-theme='victorian'] .game-table-surface {
@@ -1739,6 +1747,38 @@
 }
 
 @media (max-width: 760px) {
+  [data-theme='victorian'] .game-layout--victorian .trick-center {
+    width: 92%;
+  }
+
+  [data-theme='victorian'] .game-layout--victorian .trick-cards {
+    min-height: 88px;
+  }
+
+  [data-theme='victorian'] .game-layout--victorian .trick-play {
+    width: 50px;
+    flex-basis: 50px;
+  }
+
+  [data-theme='victorian'] .game-layout--victorian .trick-play-name {
+    max-width: 50px;
+  }
+
+  [data-theme='victorian'] .game-layout--victorian .played-card {
+    width: 42px;
+    height: 60px;
+  }
+
+  [data-theme='victorian'] .game-layout--victorian .played-card strong {
+    font-size: 20px;
+  }
+
+  [data-theme='victorian'] .game-layout--victorian .played-card .card-engraving--trick {
+    top: 3px;
+    width: 26px;
+    height: 18px;
+  }
+
   [data-theme='victorian'] .game-table-surface {
     border-width: 8px;
     box-shadow:

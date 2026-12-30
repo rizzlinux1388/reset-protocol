@@ -21,6 +21,8 @@ import { readMatchSave, writeMatchSave } from './game/save'
 import type { MatchSave, SaveReadResult } from './game/save'
 import { appendReplayFrame, createReplayHistory, gameAtReplayFrame } from './game/replay'
 import type { ReplayHistory } from './game/replay'
+import { NUMBER_CARD_ICON_FILES } from './game/card-icons'
+import { layoutHandPositions } from './game/hand-layout'
 import type {
   GameState,
   LogEntry,
@@ -1766,6 +1768,18 @@ function CardFace({ card, compact = false }: { card: PlayCard; compact?: boolean
 }
 
 function CardEngraving({ card, inTrick = false }: { card: PlayCard; inTrick?: boolean }) {
+  if (card.kind === 'number') {
+    return (
+      <img
+        alt=""
+        aria-hidden="true"
+        className={`card-engraving card-engraving--icon${inTrick ? ' card-engraving--trick' : ''}`}
+        draggable={false}
+        src={`${import.meta.env.BASE_URL}assets/icons/${NUMBER_CARD_ICON_FILES[card.value]}`}
+      />
+    )
+  }
+
   let illustration: ReactNode
 
   if (card.kind === 'joker') {
@@ -1778,86 +1792,13 @@ function CardEngraving({ card, inTrick = false }: { card: PlayCard; inTrick?: bo
         <path d="M17 16h3m27 0h-3M32 7V5" />
       </g>
     )
-  } else if (card.kind === 'destroy') {
+  } else {
     illustration = (
       <g>
         <path d="M22 11h20v21H22zM27 16h10m-10 5h10m-10 5h6" />
         <path d="m18 9 28 27m0-27L18 36" />
       </g>
     )
-  } else {
-    switch (card.value) {
-      case 0:
-        illustration = (
-          <g>
-            <circle cx="32" cy="21" r="7" />
-            <ellipse cx="32" cy="21" rx="18" ry="6" transform="rotate(-24 32 21)" />
-            <circle cx="47" cy="14" r="1.5" />
-            <path d="M28 21h8m-4-4v8" />
-          </g>
-        )
-        break
-      case 1:
-        illustration = (
-          <g>
-            <path d="M32 31V12m0 12c-7 0-10-4-10-9 7 0 10 3 10 9Zm0-7c0-6 4-9 10-9 0 6-3 9-10 9Z" />
-            <circle cx="32" cy="10" r="2" />
-          </g>
-        )
-        break
-      case 2:
-        illustration = (
-          <g>
-            <path d="M32 31V13m0 13c-5 0-8-3-9-8 5 0 8 3 9 8Zm0-8c1-5 4-8 9-8-1 5-4 8-9 8Z" />
-            <path d="M25 31h14" />
-          </g>
-        )
-        break
-      case 3:
-        illustration = (
-          <g>
-            <path d="M32 31V17m0 7c-5 0-8-3-8-7 5 0 8 2 8 7Zm0-5c0-5 3-8 7-8 0 5-2 8-7 8Zm0 10c5 0 8-3 8-7-5 0-8 2-8 7Z" />
-            <circle cx="32" cy="16" r="2" />
-          </g>
-        )
-        break
-      case 4:
-        illustration = (
-          <g>
-            <path d="m32 10 4 8 8 3-8 3-4 8-4-8-8-3 8-3 4-8Z" />
-            <circle cx="32" cy="21" r="2" />
-            <path d="M32 7v3m0 22v3m-14-14h3m22 0h3" />
-          </g>
-        )
-        break
-      case 5:
-        illustration = (
-          <g>
-            <circle cx="32" cy="14" r="3" />
-            <circle cx="39" cy="19" r="3" />
-            <circle cx="36" cy="28" r="3" />
-            <circle cx="28" cy="28" r="3" />
-            <circle cx="25" cy="19" r="3" />
-            <circle cx="32" cy="21" r="2" />
-          </g>
-        )
-        break
-      case 6:
-        illustration = (
-          <g>
-            <path d="M32 32V10m0 5c-5 0-8-2-9-6 5 0 8 2 9 6Zm0 5c5 0 8-2 9-6-5 0-8 2-9 6Zm0 3c-5 0-8-2-9-6 5 0 8 2 9 6Zm0 5c5 0 8-2 9-6-5 0-8 2-9 6Z" />
-            <path d="M28 32h8" />
-          </g>
-        )
-        break
-      default:
-        illustration = (
-          <g>
-            <path d="m32 9 3 8 8-4-4 8 8 3-8 3 4 8-8-4-3 8-3-8-8 4 4-8-8-3 8-3-4-8 8 4 3-8Z" />
-            <circle cx="32" cy="24" r="2" />
-          </g>
-        )
-    }
   }
 
   return (
@@ -1975,16 +1916,6 @@ const SLOT_WIDTH = 32
 const ROW_HEIGHT = 52
 const LABEL_WIDTH = 116
 
-type SlotPositions = Map<string, { row: number; index: number; active: boolean }>
-
-function layoutPositions(rows: Array<Array<{ id: string; active: boolean }>>): SlotPositions {
-  const positions: SlotPositions = new Map()
-  rows.forEach((row, rowIndex) =>
-    row.forEach((item, index) => positions.set(item.id, { row: rowIndex, index, active: item.active })),
-  )
-  return positions
-}
-
 function VirusAnimation({
   game,
   outcome,
@@ -2003,8 +1934,8 @@ function VirusAnimation({
     return () => window.clearTimeout(timer)
   }, [run])
 
-  const before = layoutPositions(game.players.map((player) => outcome.handsBefore[player.id]))
-  const after = layoutPositions(
+  const before = layoutHandPositions(game.players.map((player) => outcome.handsBefore[player.id]))
+  const after = layoutHandPositions(
     game.players.map((player) =>
       game.hands[player.id].map((item) => ({
         id: item.id,

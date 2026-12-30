@@ -116,42 +116,69 @@ html[data-theme='victorian'] .specimen-art-photo {
   display: block;
   position: relative;
   width: 100%;
-  aspect-ratio: 4 / 3;
-  border-radius: 6px;
+  aspect-ratio: 2 / 3;
   overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
   background-repeat: no-repeat;
-  background-size: 100% auto;
-  background-color: #1c1a16;
-  border: 1.5px solid #9f793a;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+  background-position: center;
+  background-size: 100% 100%;
+  box-shadow: none;
   transition: transform 220ms ease, box-shadow 220ms ease, filter 220ms ease;
 }
 
 html[data-theme='victorian'] .specimen-art-photo.is-active {
-  background-position: center 14%;
-  border-color: #d6b25e;
   animation: juice-active-pulse 2.4s ease-in-out infinite, juice-flip-activate 480ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html[data-theme='victorian'] .specimen-art-photo.is-dormant {
-  background-position: center 88%;
-  filter: saturate(0.75) brightness(0.86);
+  filter: none;
 }
 
-html[data-theme='victorian'] .specimen-art-photo[data-specimen='round'] {
-  background-image: url('./assets/viruses/round.jpg');
+html[data-theme='victorian'] .specimen-art-photo[data-specimen='round'].is-active {
+  background-image: url('./assets/viruses/round_active.jpg');
 }
-html[data-theme='victorian'] .specimen-art-photo[data-specimen='flowing'] {
-  background-image: url('./assets/viruses/flowing.jpg');
+
+html[data-theme='victorian'] .specimen-art-photo[data-specimen='round'].is-dormant {
+  background-image: url('./assets/viruses/round_dormant.jpg');
 }
-html[data-theme='victorian'] .specimen-art-photo[data-specimen='curled'] {
-  background-image: url('./assets/viruses/curled.jpg');
+
+html[data-theme='victorian'] .specimen-art-photo[data-specimen='flowing'].is-active {
+  background-image: url('./assets/viruses/flowing_active.jpg');
 }
-html[data-theme='victorian'] .specimen-art-photo[data-specimen='lobed'] {
-  background-image: url('./assets/viruses/lobed.jpg');
+
+html[data-theme='victorian'] .specimen-art-photo[data-specimen='flowing'].is-dormant {
+  background-image: url('./assets/viruses/flowing_dormant.jpg');
 }
-html[data-theme='victorian'] .specimen-art-photo[data-specimen='asymmetrical'] {
-  background-image: url('./assets/viruses/asymmetrical.jpg');
+
+html[data-theme='victorian'] .specimen-art-photo[data-specimen='curled'].is-active {
+  background-image: url('./assets/viruses/curled_active.jpg');
+}
+
+html[data-theme='victorian'] .specimen-art-photo[data-specimen='curled'].is-dormant {
+  background-image: url('./assets/viruses/curled_dormant.jpg');
+}
+
+html[data-theme='victorian'] .specimen-art-photo[data-specimen='lobed'].is-active {
+  background-image: url('./assets/viruses/lobed_active.jpg');
+}
+
+html[data-theme='victorian'] .specimen-art-photo[data-specimen='lobed'].is-dormant {
+  background-image: url('./assets/viruses/lobed_dormant.jpg');
+}
+
+html[data-theme='victorian'] .specimen-art-photo[data-specimen='asymmetrical'].is-active {
+  background-image: url('./assets/viruses/asymmetrical_active.jpg');
+}
+
+html[data-theme='victorian'] .specimen-art-photo[data-specimen='asymmetrical'].is-dormant {
+  background-image: url('./assets/viruses/asymmetrical_dormant.jpg');
+}
+
+html[data-theme='victorian'] .specimen-art-photo::after {
+  display: none;
+  content: none;
 }
 
 /* Status badge micro-pill inside illustrated specimen */
@@ -307,14 +334,41 @@ html[data-theme='victorian'] .hand-card.is-playable:active {
 }
 
 /* --- Victorian Brand Logo Plaque --- */
-html[data-theme='victorian'] .topbar .brand {
-  position: relative;
+html[data-theme='victorian'] .topbar {
+  height: 100px !important;
+  justify-content: center;
+  padding: 0;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 
-html[data-theme='victorian'] .topbar .brand-mark {
-  background: url('./assets/ui/logo_plaque.jpg') center / cover no-repeat !important;
-  border-color: #c99d4e;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+html[data-theme='victorian'] .topbar .brand {
+  display: block;
+  width: min(268px, calc(100vw - 32px));
+  height: 100%;
+  background: url('./assets/ui/logo_plaque.jpg') center / 126% auto no-repeat;
+}
+
+html[data-theme='victorian'] .topbar .brand-mark,
+html[data-theme='victorian'] .topbar .brand > span:last-child,
+html[data-theme='victorian'] .topbar-note {
+  display: none;
+}
+
+html[data-theme='victorian'] .game-header .brand {
+  display: block;
+  width: min(210px, 32vw);
+  min-width: 96px;
+  height: 64px;
+  flex: 0 1 auto;
+  background: url('./assets/ui/logo_plaque.jpg') left center / contain no-repeat;
+  mix-blend-mode: lighten;
+}
+
+html[data-theme='victorian'] .game-header .brand-mark,
+html[data-theme='victorian'] .game-header .brand > span:last-child {
+  display: none;
 }
 
 /* --- Emerald Brass Button States (Victorian theme) --- */
@@ -331,15 +385,30 @@ html[data-theme='victorian'] .setup-start-button {
 html[data-theme='victorian'] button.primary-button:hover:not(:disabled),
 html[data-theme='victorian'] .primary-button:hover:not(:disabled),
 html[data-theme='victorian'] .setup-start-button:hover:not(:disabled) {
-  background-image: url('./assets/ui/btn_hover.jpg') !important;
+  background: url('./assets/ui/btn_hover.jpg') center / 120% 250% no-repeat !important;
   transform: translateY(-2px);
   box-shadow: 0 6px 18px rgba(45, 200, 105, 0.35);
 }
 
+html[data-theme='victorian'] button.primary-button:focus-visible,
+html[data-theme='victorian'] .primary-button:focus-visible,
+html[data-theme='victorian'] .setup-start-button:focus-visible,
+html[data-theme='victorian'] button.primary-button:active:not(:disabled),
+html[data-theme='victorian'] .primary-button:active:not(:disabled),
+html[data-theme='victorian'] .setup-start-button:active:not(:disabled) {
+  background: url('./assets/ui/btn_hover.jpg') center / 120% 250% no-repeat !important;
+}
+
+html[data-theme='victorian'] button.primary-button:active:not(:disabled),
+html[data-theme='victorian'] .primary-button:active:not(:disabled),
+html[data-theme='victorian'] .setup-start-button:active:not(:disabled) {
+  filter: brightness(0.9);
+  transform: translateY(0) scale(0.99);
+}
 html[data-theme='victorian'] button.primary-button:disabled,
 html[data-theme='victorian'] .primary-button:disabled,
 html[data-theme='victorian'] .setup-start-button:disabled {
-  background-image: url('./assets/ui/btn_disabled.jpg') !important;
+  background: url('./assets/ui/btn_disabled.jpg') center / 120% 250% no-repeat !important;
   color: #aba696;
   cursor: not-allowed;
   transform: none;
@@ -347,9 +416,9 @@ html[data-theme='victorian'] .setup-start-button:disabled {
 
 /* --- Panel reveals & parchment polish --- */
 html[data-theme='victorian'] .specimen-index,
-html[data-theme='victorian'] .game-log-panel,
-html[data-theme='victorian'] .scoreboard-panel {
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(214, 178, 94, 0.25);
+html[data-theme='victorian'] .game-log,
+html[data-theme='victorian'] .victorian-live-score {
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
   animation: juice-pop-in 360ms ease-out;
 }
 
@@ -362,8 +431,8 @@ html[data-theme='victorian'] .scoreboard-panel {
   .juice-lightning-burst,
   .juice-lightning-sprite,
   .specimen-index,
-  .game-log-panel,
-  .scoreboard-panel {
+  .game-log,
+  .victorian-live-score {
     animation: none !important;
   }
   .hand-card,
@@ -381,15 +450,98 @@ html[data-theme='victorian'] .specimen-index {
 }
 html[data-theme='victorian'] .game-log,
 html[data-theme='victorian'] .game-log-panel {
-  background:
-    linear-gradient(180deg, rgba(250, 240, 212, 0.14), rgba(235, 218, 180, 0.2)),
-    url('./assets/ui/experiment_log_panel.jpg') center / 100% 100% no-repeat !important;
+  background: url('./assets/ui/experiment_log_panel.jpg') center / 122% 108% no-repeat !important;
 }
-html[data-theme='victorian'] .scoreboard,
+
+html[data-theme='victorian'] .victorian-live-score,
 html[data-theme='victorian'] .scoreboard-panel {
-  background:
-    linear-gradient(180deg, rgba(250, 240, 212, 0.14), rgba(235, 218, 180, 0.2)),
-    url('./assets/ui/scoreboard_panel.jpg') center / 100% 100% no-repeat !important;
+  background: url('./assets/ui/scoreboard_panel.jpg') center / 110% 112% no-repeat !important;
+}
+
+html[data-theme='victorian'] .scoreboard {
+  background: transparent !important;
+}
+
+html[data-theme='victorian'] .game-log::after,
+html[data-theme='victorian'] .victorian-live-score::after {
+  display: none !important;
+  content: none !important;
+}
+
+html[data-theme='victorian'] .game-log-toggle {
+  position: absolute;
+  z-index: 3;
+  top: 2%;
+  right: 8%;
+  left: 8%;
+  height: 15%;
+  justify-content: flex-end;
+  padding: 0;
+  border: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+html[data-theme='victorian'] .game-log-toggle-label,
+html[data-theme='victorian'] .victorian-live-score > h2 {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+}
+
+html[data-theme='victorian'] .game-log-toggle > span:first-child {
+  color: #806039;
+  font-size: 15px;
+}
+
+html[data-theme='victorian'] .game-log-body {
+  position: absolute;
+  inset: 78px 0 116px;
+  padding: 0 12% 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: transparent;
+  scrollbar-color: #9c7545 transparent;
+  scrollbar-width: thin;
+}
+
+html[data-theme='victorian'] .game-log-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+html[data-theme='victorian'] .game-log-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html[data-theme='victorian'] .game-log-body::-webkit-scrollbar-thumb {
+  border: 1px solid #e6d5aa;
+  border-radius: 4px;
+  background: #9c7545;
+}
+
+html[data-theme='victorian'] .game-log-group h3 {
+  margin: 8px 0 4px;
+  font-size: 9px;
+}
+
+html[data-theme='victorian'] .game-log-group li {
+  padding: 3px 0;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+html[data-theme='victorian'] .game-log.is-collapsed {
+  aspect-ratio: 460 / 130;
+  background-position: center top !important;
+  background-size: 122% auto !important;
+}
+
+html[data-theme='victorian'] .game-log.is-collapsed .game-log-toggle {
+  height: 100%;
 }
 html[data-theme='victorian'] .specimen-art-photo {
   display: block !important;
@@ -402,4 +554,23 @@ html[data-theme='victorian'] .researcher-portrait-img {
 }
 html[data-theme='victorian'] .researcher-portrait {
   display: none !important;
+}
+
+html[data-theme='victorian'] .virus-card {
+  position: relative;
+}
+
+html[data-theme='victorian'] .virus-card .specimen-art {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  flex: none;
+}
+
+html[data-theme='victorian'] .virus-card .virus-label,
+html[data-theme='victorian'] .opponent-hand .mini-virus-status {
+  display: none;
 }

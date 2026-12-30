@@ -71,6 +71,34 @@ for (const theme of themes) {
   }
 }
 
+test('Victorian number cards show their matching icon and retain the number', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/')
+  await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Victorian' }).click()
+  await page.getByRole('button', { name: 'Deal the cards' }).click()
+
+  const card = page.locator(
+    '.hand-card-button .number-card:not(.number-card--joker):not(.number-card--destroy)',
+  ).first()
+  await expect(card).toBeVisible()
+  const value = Number(await card.locator('.number-card-value').textContent())
+  const iconFiles: Record<number, string> = {
+    0: 'icon_skull.png',
+    1: 'icon_heart.png',
+    2: 'icon_brain.png',
+    3: 'icon_leaf_sprig.png',
+    4: 'icon_brass_gear.png',
+    5: 'icon_erlenmeyer_flask.png',
+    6: 'icon_microscope.png',
+    7: 'icon_test_tube.png',
+  }
+  const icon = card.locator('.card-engraving--icon')
+  await expect(icon).toBeVisible()
+  const iconSrc = await icon.getAttribute('src')
+  expect(new URL(iconSrc ?? '', page.url()).pathname).toBe(`/assets/icons/${iconFiles[value]}`)
+  await expect(page.getByRole('button', { name: `Play ${value}` }).first()).toBeVisible()
+})
+
 test('Virus Abilities mode is optional and saves the shared round ability', async ({ page }) => {
   await page.goto('/')
   const abilityMode = page.getByRole('group', { name: 'Virus abilities mode' })

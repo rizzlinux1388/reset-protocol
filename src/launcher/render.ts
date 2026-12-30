@@ -1,11 +1,13 @@
 import { canUseVirusAbility, getDestroyTargets, getJokerCopyTargets, getPlayableCards, getVirusAbilityTargets } from '../game/engine'
+import { NUMBER_CARD_ICON_FILES } from '../game/card-icons'
+import { layoutHandPositions } from '../game/hand-layout'
 import type { GameState, HandItem, Player, PlayCard, VirusAbilityId, VirusMovementMode } from '../game/types'
 import { formatVirusEvent } from '../game/virus-log'
 import { SPECIMENS, specimenFormForId, specimenLabel } from '../specimens'
 
 export type LauncherTheme = 'victorian' | 'dossier' | 'classic'
 export type LauncherDifficulty = 'easy' | 'normal' | 'hard'
-export type LauncherOverlay = 'none' | 'rules' | 'log' | 'name' | 'hands'
+export type LauncherOverlay = 'none' | 'rules' | 'log' | 'name' | 'hands' | 'virus-replay'
 
 export interface LauncherSettings {
   name: string
@@ -25,6 +27,7 @@ export interface LauncherView {
   rulesPage: number
   logPage: number
   seenTrick: number
+  movementReplayStartedAt: number
   connected: boolean
   resumeAvailable: boolean
   saveNotice: string
@@ -389,45 +392,71 @@ const PIXEL_VIRUS_COLOR_MAP: Record<string, string> = {
   lobed: 'red',
 }
 
-const pixelSpriteCache = new Map<string, HTMLImageElement | null>()
+const pixelSpriteCache = new Map<string, HTMLImageElement>()
+const pixelLightningCache = new Map<string, HTMLImageElement>()
+const numberCardIconCache = new Map<string, HTMLImageElement>()
 
-function getPixelVirusSprite(form: string, active: boolean): HTMLImageElement | null {
+function loadLauncherImage(cache: Map<string, HTMLImageElement>, key: string, path: string): HTMLImageElement | null {
   if (typeof Image === 'undefined') return null
-  const color = PIXEL_VIRUS_COLOR_MAP[form] ?? 'green'
-  const state = active ? 'active' : 'dormant'
-  const key = `${color}_${state}`
-  if (pixelSpriteCache.has(key)) {
-    const cached = pixelSpriteCache.get(key)
-    return cached && cached.complete && cached.naturalWidth > 0 ? cached : null
+  let img = cache.get(key)
+  if (!img) {
+    img = new Image()
+    img.src = new URL(`${import.meta.env.BASE_URL}assets/${path}`, import.meta.url).href
+    cache.set(key, img)
   }
-  const img = new Image()
-  img.src = `./assets/pixel/virus_${color}_${state}.png`
-  pixelSpriteCache.set(key, img)
   return img.complete && img.naturalWidth > 0 ? img : null
 }
 
-function drawRetroLightningOverlay(ctx: CanvasRenderingContext2D, color: string, tick: number): void {
+function getPixelVirusSprite(form: string, active: boolean): HTMLImageElement | null {
+  const color = PIXEL_VIRUS_COLOR_MAP[form] ?? 'green'
+  const state = active ? 'active' : 'dormant'
+  const key = `${color}_${state}`
+  return loadLauncherImage(pixelSpriteCache, key, `pixel/virus_${color}_${state}.png`)
+}
+
+function drawRetroLightningOverlay(
+  ctx: CanvasRenderingContext2D,
+  form: string,
+  color: string,
+  tick: number,
+): void {
+  const spriteColor = PIXEL_VIRUS_COLOR_MAP[form] ?? 'green'
+  const sprite = loadLauncherImage(
+    pixelLightningCache,
+    spriteColor,
+    `lightning/lightning_${spriteColor}_vertical_sheet_8f.png`,
+  )
   ctx.save()
-  ctx.globalAlpha = 0.88
-  ctx.strokeStyle = color
-  ctx.lineWidth = 4
-  const cx = 320 + Math.sin(tick * 0.7) * 6
-  ctx.beginPath()
-  ctx.moveTo(cx - 12, 72)
-  ctx.lineTo(cx + 14, 148)
-  ctx.lineTo(cx - 10, 178)
-  ctx.lineTo(cx + 18, 256)
-  ctx.lineTo(cx - 6, 304)
-  ctx.stroke()
-  ctx.strokeStyle = '#ffffff'
-  ctx.lineWidth = 1.6
-  ctx.stroke()
+  if (sprite) {
+    const frameWidth = sprite.naturalWidth / 8
+    const frame = Math.floor(tick / 75) % 8
+    const previousSmoothing = ctx.imageSmoothingEnabled
+    ctx.imageSmoothingEnabled = false
+    ctx.globalAlpha = 0.84
+    ctx.drawImage(sprite, frame * frameWidth, 0, frameWidth, sprite.naturalHeight, 270, 72, 100, 200)
+    ctx.imageSmoothingEnabled = previousSmoothing
+  } else {
+    ctx.globalAlpha = 0.88
+    ctx.strokeStyle = color
+    ctx.lineWidth = 4
+    const cx = 320 + Math.sin(tick * 0.7) * 6
+    ctx.beginPath()
+    ctx.moveTo(cx - 12, 72)
+    ctx.lineTo(cx + 14, 148)
+    ctx.lineTo(cx - 10, 178)
+    ctx.lineTo(cx + 18, 256)
+    ctx.lineTo(cx - 6, 304)
+    ctx.stroke()
+    ctx.strokeStyle = '#ffffff'
+    ctx.lineWidth = 1.6
+    ctx.stroke()
+  }
   ctx.restore()
 }
 
 function drawVirus(
   ctx: CanvasRenderingContext2D,
-  item: Extract<HandItem, { kind: 'virus' }>,
+  item: Pick<Extract<HandItem, { kind: 'virus' }>, 'id' | 'active'>,
   x: number,
   y: number,
   width: number,
@@ -475,7 +504,8 @@ function drawVirus(
     ctx.arc(cx, cy, Math.min(width, height) * 0.16, 0, Math.PI * 2)
     ctx.fill()
   }
-  text(ctx, item.active ? 'ACTIVE' : 'DORMANT', cx, y + height - 5, 7, p.ink, 700, 'center')
+  const stateLabel = width < 36 ? (item.active ? 'A' : 'D') : item.active ? 'ACTIVE' : 'DORMANT'
+  text(ctx, stateLabel, cx, y + height - 5, 7, p.ink, 700, 'center')
   if (theme === 'victorian' && width > 40) {
     text(ctx, specimenLabel(form).toUpperCase(), cx, y + height - 14, 6, p.muted, 500, 'center')
   }
@@ -494,6 +524,7 @@ function drawCard(
   width: number,
   height: number,
   p: Palette,
+  theme: LauncherTheme,
   playable: boolean,
   focused: boolean,
   selected = false,
@@ -503,9 +534,28 @@ function drawCard(
   ctx.strokeStyle = focused ? p.accent : selected ? p.danger : p.line
   ctx.lineWidth = focused ? 3 : selected ? 2 : 1
   ctx.strokeRect(x + 1, y + 1, width - 2, height - 2)
-  text(ctx, cardLabel(card), x + width / 2, y + height * 0.52, Math.min(24, width * 0.48), playable ? p.cardInk : p.muted, 700, 'center')
+  const icon = card.kind === 'number' && theme === 'victorian'
+    ? loadLauncherImage(
+        numberCardIconCache,
+        String(card.value),
+        `icons/${NUMBER_CARD_ICON_FILES[card.value]}`,
+      )
+    : null
+  if (icon) {
+    const iconBoundsWidth = width - 12
+    const iconBoundsHeight = height * 0.44
+    const scale = Math.min(iconBoundsWidth / icon.naturalWidth, iconBoundsHeight / icon.naturalHeight)
+    const iconWidth = icon.naturalWidth * scale
+    const iconHeight = icon.naturalHeight * scale
+    ctx.drawImage(icon, x + (width - iconWidth) / 2, y + 5, iconWidth, iconHeight)
+    text(ctx, cardLabel(card), x + width / 2, y + height * 0.79, Math.min(19, width * 0.34), playable ? p.cardInk : p.muted, 700, 'center')
+  } else {
+    text(ctx, cardLabel(card), x + width / 2, y + height * 0.52, Math.min(24, width * 0.48), playable ? p.cardInk : p.muted, 700, 'center')
+  }
   const label = card.kind === 'number' ? 'NUMBER' : card.kind === 'joker' ? 'JOKER' : 'DESTROY'
-  text(ctx, label, x + width / 2, y + height - 7, 7, p.muted, 700, 'center')
+  if (card.kind !== 'number' || height >= 70) {
+    text(ctx, label, x + width / 2, y + height - 7, 7, p.muted, 700, 'center')
+  }
 }
 
 function playerName(players: readonly Player[], playerId: string | null): string {
@@ -604,6 +654,9 @@ function addGameControls(
   }
 
   if (pendingOutcome) {
+    if (game.lastOutcome?.virusEvents.length) {
+      button(ctx, controls, view, p, 'virus-movement', 'VIRUS MOVEMENT', 252, 294, 172, 31, 'open-virus-replay')
+    }
     button(ctx, controls, view, p, 'continue', 'CONTINUE  →', 440, 294, 156, 31, 'continue')
   }
 
@@ -622,7 +675,7 @@ function addGameControls(
       drawVirus(ctx, item, x, y, cardWidth, 82, p, view.settings.theme)
     } else {
       const id = `card-${item.id}`
-      drawCard(ctx, item, x, y, cardWidth, 82, p, playable, view.selectedId === id)
+      drawCard(ctx, item, x, y, cardWidth, 82, p, view.settings.theme, playable, view.selectedId === id)
       if (playable) controls.push({ id, action: `play:${item.id}`, label: `Play ${cardLabel(item)}`, x, y, width: cardWidth, height: 82 })
     }
     x += cardWidth + gap
@@ -677,7 +730,19 @@ function gameScreen(
   plays.forEach((play, index) => {
     const x = positions[index] - 25
     const canceled = game.lastOutcome?.canceledPlayerIds.includes(play.playerId) && !game.trick.length
-    drawCard(ctx, play.card, x, 181, 50, 56, p, true, false, Boolean(canceled || play.destroyed))
+    drawCard(
+      ctx,
+      play.card,
+      x,
+      181,
+      50,
+      56,
+      p,
+      view.settings.theme,
+      true,
+      false,
+      Boolean(canceled || play.destroyed),
+    )
     if (play.card.kind === 'joker' && play.copiedValue !== undefined) {
       text(ctx, `=${play.copiedValue}`, x + 25, 232, 9, p.accent, 700, 'center')
     }
@@ -839,6 +904,81 @@ function handMapScreen(
   button(ctx, controls, view, p, 'hands-close', 'BACK  ·  B', 24, 421, 112, 31, 'close-overlay')
 }
 
+function virusMovementScreen(
+  ctx: CanvasRenderingContext2D,
+  view: LauncherView,
+  p: Palette,
+  controls: LauncherControl[],
+  game: GameState,
+): void {
+  const outcome = game.lastOutcome
+  if (!outcome) return
+
+  background(ctx, p)
+  header(ctx, view, p, controls, true)
+  text(ctx, 'VIRUS MOVEMENT', 24, 62, 10, p.accentDark, 700)
+  const eventSummary = outcome.virusEvents.map((event) => formatVirusEvent(event, game.players)).join(' · ')
+  const rowsStartY = wrapText(ctx, eventSummary, 24, 82, 592, 12, p.muted, 9) + 2
+  const rowHeight = 70
+  const cardWidth = 30
+  const cardHeight = 44
+  const cardStep = 36
+  const firstCardX = 174
+  const progress = Math.min(1, Math.max(0, (Date.now() - view.movementReplayStartedAt) / 1100))
+  const easedProgress = 1 - (1 - progress) ** 3
+  const before = layoutHandPositions(game.players.map((player) => outcome.handsBefore[player.id] ?? []))
+  const after = layoutHandPositions(
+    game.players.map((player) =>
+      game.hands[player.id].map((item) => ({
+        id: item.id,
+        active: item.kind === 'virus' && item.active,
+      })),
+    ),
+  )
+  const kinds = new Map(
+    game.players.flatMap((player) =>
+      (outcome.handsBefore[player.id] ?? []).map((item) => [item.id, item.kind] as const),
+    ),
+  )
+
+  game.players.forEach((player, rowIndex) => {
+    const rowY = rowsStartY + rowIndex * rowHeight
+    panel(ctx, 22, rowY, 596, 62, p.panel, p.line)
+    text(ctx, player.name, 32, rowY + 25, 10, p.ink, 700)
+    text(ctx, `${outcome.handsBefore[player.id]?.length ?? 0} → ${game.hands[player.id].length} cards`, 32, rowY + 44, 8, p.muted)
+  })
+
+  for (const [id, kind] of kinds) {
+    const from = before.get(id)
+    const to = after.get(id)
+    if (!from || !to) continue
+    const fromX = firstCardX + from.index * cardStep
+    const fromY = rowsStartY + from.row * rowHeight + 10
+    const toX = firstCardX + to.index * cardStep
+    const toY = rowsStartY + to.row * rowHeight + 10
+    const x = fromX + (toX - fromX) * easedProgress
+    const y = fromY + (toY - fromY) * easedProgress
+    if (kind === 'virus') {
+      drawVirus(
+        ctx,
+        { id, active: progress < 1 ? from.active : to.active },
+        x,
+        y,
+        cardWidth,
+        cardHeight,
+        p,
+        view.settings.theme,
+      )
+    } else {
+      drawCardBack(ctx, x, y, cardWidth, cardHeight, p)
+    }
+  }
+
+  text(ctx, 'Cards and Viruses move from their pre-resolution slots to their final positions.', 320, 405, 9, p.muted, 500, 'center')
+  button(ctx, controls, view, p, 'virus-replay-back', 'BACK  ·  B', 24, 421, 112, 31, 'close-virus-replay')
+  button(ctx, controls, view, p, 'virus-replay-again', 'REPLAY', 500, 421, 116, 31, 'replay-virus-movement')
+}
+
 function rulesScreen(
   ctx: CanvasRenderingContext2D,
   view: LauncherView,
@@ -931,6 +1071,8 @@ export function renderLauncher(
     logScreen(ctx, view, p, controls, view.game)
   } else if (view.overlay === 'hands' && view.game) {
     handMapScreen(ctx, view, p, controls, view.game)
+  } else if (view.overlay === 'virus-replay' && view.game) {
+    virusMovementScreen(ctx, view, p, controls, view.game)
   } else if (view.overlay === 'name') {
     nameScreen(ctx, view, p, controls)
   } else if (!view.game) {
@@ -944,7 +1086,7 @@ export function renderLauncher(
         const firstEv = outcome.virusEvents[0]
         const evForm = specimenFormForId(firstEv.virusId)
         const evSpec = SPECIMENS.find((entry) => entry.id === evForm) ?? SPECIMENS[0]
-        drawRetroLightningOverlay(ctx, evSpec.color, Date.now() / 60)
+        drawRetroLightningOverlay(ctx, evForm, evSpec.color, Date.now())
       }
     }
     else if (view.game.phase === 'round-complete' || view.game.phase === 'game-over') {
