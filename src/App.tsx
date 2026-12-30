@@ -41,7 +41,6 @@ import { getBot } from './sim/bots'
 import { useGamepadNavigation } from './useGamepadNavigation'
 import './App.css'
 import './theme.css'
-import './game-juice.css'
 import {
   isSoundMuted,
   playBrassClick,
@@ -229,9 +228,9 @@ const THEME_KEY = 'roundabout-theme'
 function loadTheme(): ThemeId {
   try {
     const savedTheme = localStorage.getItem(THEME_KEY)
-    return THEMES.find((entry) => entry.id === savedTheme)?.id ?? 'dossier'
+    return THEMES.find((entry) => entry.id === savedTheme)?.id ?? 'victorian'
   } catch {
-    return 'dossier'
+    return 'victorian'
   }
 }
 

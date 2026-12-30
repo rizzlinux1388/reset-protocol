@@ -1705,16 +1705,7 @@
 }
 
 [data-theme='victorian'] .game-shell {
-  background-color: #17271d;
-  background-image:
-    radial-gradient(ellipse at 50% 44%, rgba(196, 158, 90, 0.13), transparent 42%),
-    linear-gradient(90deg, rgba(9, 17, 12, 0.34), transparent 24% 76%, rgba(9, 17, 12, 0.34)),
-    linear-gradient(180deg, rgba(15, 26, 19, 0.08), rgba(15, 26, 19, 0.2) 58%, rgba(12, 20, 15, 0.74)),
-    url('./assets/victorian-woodland.svg');
-  background-position: center, center, center, center top;
-  background-repeat: no-repeat;
-  background-size: cover;
-  background-attachment: fixed, fixed, fixed, fixed;
+  background: transparent;
 }
 
 [data-theme='victorian'] .game-table-surface {
@@ -1748,15 +1739,6 @@
 }
 
 @media (max-width: 760px) {
-  [data-theme='victorian'] .game-shell {
-    background-image:
-      radial-gradient(ellipse at 50% 44%, rgba(196, 158, 90, 0.13), transparent 42%),
-      linear-gradient(90deg, rgba(9, 17, 12, 0.34), transparent 24% 76%, rgba(9, 17, 12, 0.34)),
-      linear-gradient(180deg, rgba(15, 26, 19, 0.08), rgba(15, 26, 19, 0.2) 58%, rgba(12, 20, 15, 0.74)),
-      url('./assets/victorian-woodland-portrait.svg');
-    background-position: center, center, center, center top;
-  }
-
   [data-theme='victorian'] .game-table-surface {
     border-width: 8px;
     box-shadow:

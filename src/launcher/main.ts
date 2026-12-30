@@ -80,9 +80,9 @@ let saveNotice = saveNoticeFor(initialSave)
 function savedTheme(): LauncherTheme {
   try {
     const saved = localStorage.getItem('roundabout-theme')
-    return saved === 'victorian' || saved === 'classic' ? saved : 'dossier'
+    return saved === 'dossier' || saved === 'classic' ? saved : 'victorian'
   } catch {
-    return 'dossier'
+    return 'victorian'
   }
 }
 

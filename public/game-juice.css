@@ -90,11 +90,12 @@
 }
 
 /* --- Full Victorian Lab Backdrop --- */
-html[data-theme='victorian'] body {
+html[data-theme='victorian'] body,
+html[data-theme='victorian'] .page-shell {
   background:
     linear-gradient(180deg, rgba(14, 18, 17, 0.52), rgba(12, 15, 14, 0.72)),
     url('./assets/ui/lab_bg.jpg') center top / cover fixed no-repeat,
-    #141817;
+    #141817 !important;
 }
 
 /* --- Screen-shake trigger on expose/destroy --- */
@@ -243,27 +244,55 @@ html[data-theme='victorian'] .researcher-portrait-img {
 }
 
 /* --- Playing Table Surface (Victorian theme) --- */
-html[data-theme='victorian'] .trick-arena,
-html[data-theme='victorian'] .trick-center {
+html[data-theme='victorian'] .trick-arena {
   background:
     linear-gradient(180deg, rgba(16, 26, 22, 0.22), rgba(10, 18, 15, 0.34)),
-    url('./assets/ui/table_surface.jpg') center / cover no-repeat;
+    url('./assets/ui/table_surface.jpg') center / cover no-repeat !important;
   border-color: #9e7738;
   box-shadow:
     inset 0 0 26px rgba(0, 0, 0, 0.55),
     0 12px 32px rgba(0, 0, 0, 0.55);
 }
 
+html[data-theme='victorian'] .game-table-surface {
+  min-height: 0 !important;
+  aspect-ratio: 15 / 8;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: url('./assets/ui/table_surface.jpg') center / 100% 100% no-repeat !important;
+  box-shadow: 0 18px 34px rgba(8, 14, 10, 0.45) !important;
+}
+
+html[data-theme='victorian'] .game-table-surface::after,
+html[data-theme='victorian'] .game-table-surface .felt-grain {
+  display: none !important;
+}
+
 /* --- Card Front Parchment Texture & Tactile Hover Lift --- */
 html[data-theme='victorian'] .card-face,
 html[data-theme='victorian'] .hand-card:not(.virus-card),
+html[data-theme='victorian'] .number-card,
 html[data-theme='victorian'] .played-card {
   background-image:
     linear-gradient(180deg, rgba(255, 248, 228, 0.2), rgba(220, 198, 154, 0.14)),
-    url('./assets/cards/card_front.jpg');
-  background-size: cover;
+    url('./assets/cards/card_front.jpg') !important;
+  background-size: 126% 126%;
   background-position: center;
   transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease, filter 180ms ease;
+}
+
+html[data-theme='victorian'] .number-card::before {
+  display: none !important;
+}
+
+html[data-theme='victorian'] .mini-back {
+  border: 0 !important;
+  background: url('./assets/cards/card_back.jpg') center / 126% 126% no-repeat !important;
+}
+
+html[data-theme='victorian'] .opponent-hand .mini-back::before,
+html[data-theme='victorian'] .opponent-hand .mini-back::after {
+  content: none !important;
 }
 
 html[data-theme='victorian'] .hand-card.is-playable:hover,
@@ -283,7 +312,7 @@ html[data-theme='victorian'] .topbar .brand {
 }
 
 html[data-theme='victorian'] .topbar .brand-mark {
-  background: url('./assets/ui/logo_plaque.jpg') center / cover no-repeat;
+  background: url('./assets/ui/logo_plaque.jpg') center / cover no-repeat !important;
   border-color: #c99d4e;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
 }
@@ -292,7 +321,7 @@ html[data-theme='victorian'] .topbar .brand-mark {
 html[data-theme='victorian'] button.primary-button,
 html[data-theme='victorian'] .primary-button,
 html[data-theme='victorian'] .setup-start-button {
-  background: url('./assets/ui/btn_normal.jpg') center / 100% 100% no-repeat;
+  background: url('./assets/ui/btn_normal.jpg') center / 120% 250% no-repeat !important;
   border: 1px solid #b58d46;
   color: #f7ecc9;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.78);
@@ -302,7 +331,7 @@ html[data-theme='victorian'] .setup-start-button {
 html[data-theme='victorian'] button.primary-button:hover:not(:disabled),
 html[data-theme='victorian'] .primary-button:hover:not(:disabled),
 html[data-theme='victorian'] .setup-start-button:hover:not(:disabled) {
-  background-image: url('./assets/ui/btn_hover.jpg');
+  background-image: url('./assets/ui/btn_hover.jpg') !important;
   transform: translateY(-2px);
   box-shadow: 0 6px 18px rgba(45, 200, 105, 0.35);
 }
@@ -310,7 +339,7 @@ html[data-theme='victorian'] .setup-start-button:hover:not(:disabled) {
 html[data-theme='victorian'] button.primary-button:disabled,
 html[data-theme='victorian'] .primary-button:disabled,
 html[data-theme='victorian'] .setup-start-button:disabled {
-  background-image: url('./assets/ui/btn_disabled.jpg');
+  background-image: url('./assets/ui/btn_disabled.jpg') !important;
   color: #aba696;
   cursor: not-allowed;
   transform: none;
@@ -342,4 +371,35 @@ html[data-theme='victorian'] .scoreboard-panel {
   .sound-toggle {
     transition: none !important;
   }
+}
+
+/* --- Extra fallback selectors for exact Victorian panel classes --- */
+html[data-theme='victorian'] .specimen-index {
+  background:
+    linear-gradient(180deg, rgba(22, 18, 12, 0.25), rgba(18, 14, 10, 0.4)),
+    url('./assets/ui/specimen_shelf.jpg') center / 100% 100% no-repeat !important;
+}
+html[data-theme='victorian'] .game-log,
+html[data-theme='victorian'] .game-log-panel {
+  background:
+    linear-gradient(180deg, rgba(250, 240, 212, 0.14), rgba(235, 218, 180, 0.2)),
+    url('./assets/ui/experiment_log_panel.jpg') center / 100% 100% no-repeat !important;
+}
+html[data-theme='victorian'] .scoreboard,
+html[data-theme='victorian'] .scoreboard-panel {
+  background:
+    linear-gradient(180deg, rgba(250, 240, 212, 0.14), rgba(235, 218, 180, 0.2)),
+    url('./assets/ui/scoreboard_panel.jpg') center / 100% 100% no-repeat !important;
+}
+html[data-theme='victorian'] .specimen-art-photo {
+  display: block !important;
+}
+html[data-theme='victorian'] .specimen-art-svg {
+  display: none !important;
+}
+html[data-theme='victorian'] .researcher-portrait-img {
+  display: block !important;
+}
+html[data-theme='victorian'] .researcher-portrait {
+  display: none !important;
 }
