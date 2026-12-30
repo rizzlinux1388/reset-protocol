@@ -5,53 +5,62 @@ export function SpecimenArtwork({ form, active }: { form: SpecimenForm; active: 
   const color = SPECIMENS.find((specimen) => specimen.id === form)?.color ?? SPECIMENS[0].color
 
   return (
-    <svg
-      aria-hidden="true"
-      className="specimen-art"
-      data-specimen={form}
-      focusable="false"
-      role="presentation"
-      viewBox="40 10 160 150"
-    >
-      <ellipse cx="120" cy="158" rx="57" ry="7" fill="#302e29" fillOpacity=".2" />
-      <path
-        d="M92 27h56v12c0 8 13 14 22 22 9 9 13 19 13 32v33c0 14-9 23-22 29v8H79v-8c-13-6-22-15-22-29V93c0-13 4-23 13-32 9-8 22-14 22-22z"
-        fill="#dce7dc"
-        fillOpacity=".5"
-        stroke="#806039"
-        strokeWidth="2"
+    <>
+      <span
+        aria-hidden="true"
+        className={`specimen-art specimen-art-photo${active ? ' is-active' : ' is-dormant'}`}
+        data-specimen={form}
+        data-state-label={active ? 'Active' : 'Dormant'}
+        role="presentation"
       />
-      <path d="M69 91h102v35c0 10-5 18-14 24H83c-9-6-14-14-14-24z" fill="#b9c9b6" fillOpacity=".18" />
-      <path d="M52 31q0-6 8-6h120q8 0 8 6v8H52z" fill="#b38a45" stroke="#624823" strokeWidth="1.4" />
-      <path d="M52 145q0-4 6-4h124q6 0 6 4v8H52z" fill="#b38a45" stroke="#624823" strokeWidth="1.4" />
-      <path d="M59 27h122v3H59zM58 148h124v2H58z" fill="#e5c779" stroke="#624823" strokeWidth="1" />
-      <circle cx="62" cy="34" r="2" fill="#e5c779" />
-      <circle cx="178" cy="34" r="2" fill="#e5c779" />
-      <circle cx="62" cy="148" r="2" fill="#e5c779" />
-      <circle cx="178" cy="148" r="2" fill="#e5c779" />
+      <svg
+        aria-hidden="true"
+        className="specimen-art specimen-art-svg"
+        data-specimen={form}
+        focusable="false"
+        role="presentation"
+        viewBox="40 10 160 150"
+      >
+        <ellipse cx="120" cy="158" rx="57" ry="7" fill="#302e29" fillOpacity=".2" />
+        <path
+          d="M92 27h56v12c0 8 13 14 22 22 9 9 13 19 13 32v33c0 14-9 23-22 29v8H79v-8c-13-6-22-15-22-29V93c0-13 4-23 13-32 9-8 22-14 22-22z"
+          fill="#dce7dc"
+          fillOpacity=".5"
+          stroke="#806039"
+          strokeWidth="2"
+        />
+        <path d="M69 91h102v35c0 10-5 18-14 24H83c-9-6-14-14-14-24z" fill="#b9c9b6" fillOpacity=".18" />
+        <path d="M52 31q0-6 8-6h120q8 0 8 6v8H52z" fill="#b38a45" stroke="#624823" strokeWidth="1.4" />
+        <path d="M52 145q0-4 6-4h124q6 0 6 4v8H52z" fill="#b38a45" stroke="#624823" strokeWidth="1.4" />
+        <path d="M59 27h122v3H59zM58 148h124v2H58z" fill="#e5c779" stroke="#624823" strokeWidth="1" />
+        <circle cx="62" cy="34" r="2" fill="#e5c779" />
+        <circle cx="178" cy="34" r="2" fill="#e5c779" />
+        <circle cx="62" cy="148" r="2" fill="#e5c779" />
+        <circle cx="178" cy="148" r="2" fill="#e5c779" />
 
-      <SpecimenBody color={color} form={form} />
+        <SpecimenBody color={color} form={form} />
 
-      {active ? (
-        <g>
-          <g className="specimen-eyes">
-            <ellipse cx="108" cy="96" rx="7" ry="9" fill="#f3ead4" stroke="#493c2b" strokeWidth="2" />
-            <ellipse cx="131" cy="96" rx="7" ry="9" fill="#f3ead4" stroke="#493c2b" strokeWidth="2" />
-            <circle cx="110" cy="96" r="2.8" fill="#302e29" />
-            <circle cx="133" cy="96" r="2.8" fill="#302e29" />
+        {active ? (
+          <g>
+            <g className="specimen-eyes">
+              <ellipse cx="108" cy="96" rx="7" ry="9" fill="#f3ead4" stroke="#493c2b" strokeWidth="2" />
+              <ellipse cx="131" cy="96" rx="7" ry="9" fill="#f3ead4" stroke="#493c2b" strokeWidth="2" />
+              <circle cx="110" cy="96" r="2.8" fill="#302e29" />
+              <circle cx="133" cy="96" r="2.8" fill="#302e29" />
+            </g>
+            <path d="M108 112q11 10 23 0" fill="none" stroke="#493c2b" strokeLinecap="round" strokeWidth="2.8" />
           </g>
-          <path d="M108 112q11 10 23 0" fill="none" stroke="#493c2b" strokeLinecap="round" strokeWidth="2.8" />
-        </g>
-      ) : (
-        <g fill="none" stroke="#493c2b" strokeLinecap="round" strokeWidth="2.8">
-          <path d="M101 98q7 5 14 0M124 98q7 5 14 0M110 113q9 5 18 0" />
-        </g>
-      )}
+        ) : (
+          <g fill="none" stroke="#493c2b" strokeLinecap="round" strokeWidth="2.8">
+            <path d="M101 98q7 5 14 0M124 98q7 5 14 0M110 113q9 5 18 0" />
+          </g>
+        )}
 
-      <path d="M67 70q9-8 11 8v48q0 12 8 18" fill="none" stroke="#fffbe5" strokeLinecap="round" strokeWidth="3" opacity=".8" />
-      <path d="M173 76v48q0 10-6 17M105 44h30" fill="none" stroke="#fffbe5" strokeLinecap="round" strokeWidth="1.6" opacity=".72" />
-      <path d="M56 40h128M56 140h128" fill="none" stroke="#624823" strokeWidth="1.2" />
-    </svg>
+        <path d="M67 70q9-8 11 8v48q0 12 8 18" fill="none" stroke="#fffbe5" strokeLinecap="round" strokeWidth="3" opacity=".8" />
+        <path d="M173 76v48q0 10-6 17M105 44h30" fill="none" stroke="#fffbe5" strokeLinecap="round" strokeWidth="1.6" opacity=".72" />
+        <path d="M56 40h128M56 140h128" fill="none" stroke="#624823" strokeWidth="1.2" />
+      </svg>
+    </>
   )
 }
 

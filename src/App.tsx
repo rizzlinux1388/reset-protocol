@@ -41,6 +41,22 @@ import { getBot } from './sim/bots'
 import { useGamepadNavigation } from './useGamepadNavigation'
 import './App.css'
 import './theme.css'
+import './game-juice.css'
+import {
+  isSoundMuted,
+  playBrassClick,
+  playCardDeal,
+  playCardSnap,
+  playDestroyCard,
+  playRoundComplete,
+  playTrickCancel,
+  playTrickWin,
+  playVirusExpose,
+  playVirusMove,
+  playVirusReset,
+  playVirusTransfer,
+  toggleSoundMuted,
+} from './game/sound'
 
 const HUMAN_ID: PlayerId = 'player-1'
 const BOT_DELAY_MS = 800
@@ -166,8 +182,22 @@ function ResearcherPortrait({ variant }: { variant: ResearcherVariant }) {
       )
   }
 
+  const portraitFiles: Record<ResearcherVariant, string> = {
+    you: './assets/portraits/you.jpg',
+    one: './assets/portraits/dr_keller.jpg',
+    two: './assets/portraits/dr_hart.jpg',
+    three: './assets/portraits/prof_eisen.jpg',
+  }
   return (
-    <svg aria-hidden="true" className="researcher-portrait" focusable="false" viewBox="0 0 48 48">
+    <>
+      <img
+        alt=""
+        aria-hidden="true"
+        className="researcher-portrait-img"
+        decoding="async"
+        src={portraitFiles[variant]}
+      />
+      <svg aria-hidden="true" className="researcher-portrait" focusable="false" viewBox="0 0 48 48">
       <circle cx="24" cy="24" r="23" fill={palette.backdrop} />
       <circle cx="24" cy="24" r="19" fill="none" opacity="0.35" stroke="#f1dfb8" strokeWidth="0.7" />
       <path d="M5 49c1-10 7-15 19-15s18 5 19 15Z" fill={palette.coat} stroke="#ddc99e" strokeWidth="1" />
@@ -183,6 +213,7 @@ function ResearcherPortrait({ variant }: { variant: ResearcherVariant }) {
       </g>
       <circle cx="24" cy="24" r="22.5" fill="none" stroke="#e5ce99" strokeWidth="1.2" />
     </svg>
+    </>
   )
 }
 
@@ -255,6 +286,20 @@ function App() {
   const [theme, setTheme] = useState<ThemeId>(loadTheme)
   const [specimenAssignments, setSpecimenAssignments] = useState<Record<string, SpecimenForm>>({})
   const [saveState, setSaveState] = useState<SaveReadResult>(readMatchSave)
+  const [juiceBolt, setJuiceBolt] = useState<{ color: string; key: number } | null>(null)
+  const [juiceShake, setJuiceShake] = useState(false)
+  const juiceTimerRef = useRef<number | null>(null)
+
+  function triggerJuiceBurst(color: 'green' | 'yellow' | 'blue' | 'pink' | 'red', shake = false) {
+    setJuiceBolt({ color, key: Date.now() })
+    if (shake) {
+      setJuiceShake(true)
+      window.setTimeout(() => setJuiceShake(false), 450)
+    }
+    if (juiceTimerRef.current !== null) window.clearTimeout(juiceTimerRef.current)
+    juiceTimerRef.current = window.setTimeout(() => setJuiceBolt(null), 680)
+  }
+
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -297,6 +342,7 @@ function App() {
         .map((virus) => virus.id),
     )
     setSpecimenAssignments(createSpecimenAssignments(virusIds))
+    playCardDeal()
     setReplayHistory(createReplayHistory(newGame))
     setGame(newGame)
   }
@@ -321,6 +367,44 @@ function App() {
   function recordGameStates(states: Array<{ game: GameState; label: string }>) {
     const last = states.at(-1)
     if (!last) throw new Error('A replay transition must include its resulting game state.')
+    const prev = game
+    const next = last.game
+    if (prev && next.totalTricksPlayed > prev.totalTricksPlayed && next.lastOutcome) {
+      const outcome = next.lastOutcome
+      if (outcome.canceled) playTrickCancel()
+      else playTrickWin()
+      if (outcome.virusEvents.length > 0) {
+        const firstEv = outcome.virusEvents[0]
+        const form = specimenFormFor(firstEv.virusId, specimenAssignments)
+        const boltColor: Record<SpecimenForm, 'green' | 'yellow' | 'blue' | 'pink' | 'red'> = {
+          asymmetrical: 'green',
+          round: 'yellow',
+          flowing: 'blue',
+          curled: 'pink',
+          lobed: 'red',
+        }
+        if (firstEv.type === 'expose') {
+          playVirusExpose()
+          triggerJuiceBurst(boltColor[form] ?? 'green', true)
+        } else if (firstEv.type === 'transfer') {
+          playVirusTransfer()
+          triggerJuiceBurst(boltColor[form] ?? 'green', false)
+        } else if (firstEv.type === 'reset') {
+          playVirusReset()
+          triggerJuiceBurst(boltColor[form] ?? 'red', true)
+        } else {
+          playVirusMove()
+        }
+      }
+      if (next.phase === 'round-complete' || next.phase === 'game-over') {
+        playRoundComplete()
+      }
+    } else if (prev && next.trick.length > prev.trick.length) {
+      playCardSnap()
+    } else if (prev && last.label.toLowerCase().includes('destroy')) {
+      playDestroyCard()
+      triggerJuiceBurst('red', true)
+    }
     setGame(last.game)
     setReplayHistory((history) => states.reduce(
       (nextHistory, state) => nextHistory
@@ -335,6 +419,7 @@ function App() {
   }
 
   function returnToSetup() {
+    playBrassClick()
     setSaveState(readMatchSave())
     setReplayIndex(null)
     setReplayPlaying(false)
@@ -512,7 +597,12 @@ function App() {
   )
 
   return (
-    <>
+    <div className={`app-shell${juiceShake ? ' is-juice-shake' : ''}`}>
+      {juiceBolt && (
+        <div aria-hidden="true" className="juice-lightning-burst" key={juiceBolt.key}>
+          <div className="juice-lightning-sprite" data-color={juiceBolt.color} />
+        </div>
+      )}
       <GameScreen
         game={displayedGame}
         gamepadConnected={gamepadConnected}
@@ -566,7 +656,7 @@ function App() {
         }}
       />
       <SaveWarning message={saveNoticeFor(saveState)} />
-    </>
+    </div>
   )
 }
 
@@ -1460,9 +1550,12 @@ function GameHeader({ players, onEditPlayers, gamepadConnected }: GameHeaderProp
           </span>
         )}
       </div>
-      <button className="text-button" onClick={onEditPlayers} type="button">
-        <span aria-hidden="true">←</span> Exit game
-      </button>
+      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+        <SoundToggleButton />
+        <button className="text-button" onClick={onEditPlayers} type="button">
+          <span aria-hidden="true">←</span> Exit game
+        </button>
+      </div>
     </header>
   )
 }
@@ -2131,3 +2224,20 @@ function GameOverScreen({
 }
 
 export default App
+
+
+function SoundToggleButton() {
+  const [muted, setMuted] = useState(isSoundMuted)
+  return (
+    <button
+      aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
+      aria-pressed={muted}
+      className={`sound-toggle${muted ? ' is-muted' : ''}`}
+      onClick={() => setMuted(toggleSoundMuted())}
+      type="button"
+    >
+      <span aria-hidden="true">{muted ? '🔇' : '🔊'}</span>
+      <span>{muted ? 'Muted' : 'SFX'}</span>
+    </button>
+  )
+}

@@ -380,6 +380,51 @@ function setupScreen(
   }
 }
 
+
+const PIXEL_VIRUS_COLOR_MAP: Record<string, string> = {
+  asymmetrical: 'green',
+  round: 'yellow',
+  flowing: 'blue',
+  curled: 'pink',
+  lobed: 'red',
+}
+
+const pixelSpriteCache = new Map<string, HTMLImageElement | null>()
+
+function getPixelVirusSprite(form: string, active: boolean): HTMLImageElement | null {
+  if (typeof Image === 'undefined') return null
+  const color = PIXEL_VIRUS_COLOR_MAP[form] ?? 'green'
+  const state = active ? 'active' : 'dormant'
+  const key = `${color}_${state}`
+  if (pixelSpriteCache.has(key)) {
+    const cached = pixelSpriteCache.get(key)
+    return cached && cached.complete && cached.naturalWidth > 0 ? cached : null
+  }
+  const img = new Image()
+  img.src = `./assets/pixel/virus_${color}_${state}.png`
+  pixelSpriteCache.set(key, img)
+  return img.complete && img.naturalWidth > 0 ? img : null
+}
+
+function drawRetroLightningOverlay(ctx: CanvasRenderingContext2D, color: string, tick: number): void {
+  ctx.save()
+  ctx.globalAlpha = 0.88
+  ctx.strokeStyle = color
+  ctx.lineWidth = 4
+  const cx = 320 + Math.sin(tick * 0.7) * 6
+  ctx.beginPath()
+  ctx.moveTo(cx - 12, 72)
+  ctx.lineTo(cx + 14, 148)
+  ctx.lineTo(cx - 10, 178)
+  ctx.lineTo(cx + 18, 256)
+  ctx.lineTo(cx - 6, 304)
+  ctx.stroke()
+  ctx.strokeStyle = '#ffffff'
+  ctx.lineWidth = 1.6
+  ctx.stroke()
+  ctx.restore()
+}
+
 function drawVirus(
   ctx: CanvasRenderingContext2D,
   item: Extract<HandItem, { kind: 'virus' }>,
@@ -406,12 +451,30 @@ function drawVirus(
   ctx.lineTo(x + width * 0.35, y + height * 0.76)
   ctx.closePath()
   ctx.stroke()
-  ctx.fillStyle = specimen.color
-  ctx.beginPath()
   const cx = x + width / 2
-  const cy = y + height * 0.47
-  ctx.arc(cx, cy, Math.min(width, height) * 0.16, 0, Math.PI * 2)
-  ctx.fill()
+  const cy = y + height * 0.45
+  const pixelSprite = getPixelVirusSprite(form, item.active)
+  if (pixelSprite) {
+    const prevSmooth = ctx.imageSmoothingEnabled
+    ctx.imageSmoothingEnabled = false
+    const spriteSize = Math.min(width - 6, height - 26)
+    if (item.active) {
+      ctx.save()
+      ctx.fillStyle = specimen.color
+      ctx.globalAlpha = 0.24
+      ctx.beginPath()
+      ctx.arc(cx, cy, spriteSize * 0.56, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
+    }
+    ctx.drawImage(pixelSprite, Math.round(cx - spriteSize / 2), Math.round(cy - spriteSize / 2), spriteSize, spriteSize)
+    ctx.imageSmoothingEnabled = prevSmooth
+  } else {
+    ctx.fillStyle = specimen.color
+    ctx.beginPath()
+    ctx.arc(cx, cy, Math.min(width, height) * 0.16, 0, Math.PI * 2)
+    ctx.fill()
+  }
   text(ctx, item.active ? 'ACTIVE' : 'DORMANT', cx, y + height - 5, 7, p.ink, 700, 'center')
   if (theme === 'victorian' && width > 40) {
     text(ctx, specimenLabel(form).toUpperCase(), cx, y + height - 14, 6, p.muted, 500, 'center')
@@ -874,7 +937,16 @@ export function renderLauncher(
     setupScreen(ctx, view, p, controls)
   } else {
     const pendingOutcome = Boolean(view.game.lastOutcome && view.game.totalTricksPlayed > view.seenTrick)
-    if (pendingOutcome) gameScreen(ctx, view, p, controls, view.game)
+    if (pendingOutcome) {
+      gameScreen(ctx, view, p, controls, view.game)
+      const outcome = view.game.lastOutcome
+      if (outcome && outcome.virusEvents.length > 0) {
+        const firstEv = outcome.virusEvents[0]
+        const evForm = specimenFormForId(firstEv.virusId)
+        const evSpec = SPECIMENS.find((entry) => entry.id === evForm) ?? SPECIMENS[0]
+        drawRetroLightningOverlay(ctx, evSpec.color, Date.now() / 60)
+      }
+    }
     else if (view.game.phase === 'round-complete' || view.game.phase === 'game-over') {
       endgameScreen(ctx, view, p, controls, view.game)
     } else gameScreen(ctx, view, p, controls, view.game)

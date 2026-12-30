@@ -1,4 +1,15 @@
 import {
+  playCardDeal,
+  playCardSnap,
+  playRoundComplete,
+  playTrickCancel,
+  playTrickWin,
+  playVirusExpose,
+  playVirusMove,
+  playVirusReset,
+  playVirusTransfer,
+} from '../game/sound'
+import {
   chooseDestroyTarget,
   chooseJokerCopy,
   activateVirusAbility,
@@ -137,6 +148,23 @@ function resetScheduledAction(): void {
 }
 
 function updateGame(next: GameState): void {
+  if (game && next.totalTricksPlayed > game.totalTricksPlayed && next.lastOutcome) {
+    const out = next.lastOutcome
+    if (out.canceled) playTrickCancel()
+    else playTrickWin()
+    const ev = out.virusEvents[0]
+    if (ev) {
+      if (ev.type === 'expose') playVirusExpose()
+      else if (ev.type === 'transfer') playVirusTransfer()
+      else if (ev.type === 'reset') playVirusReset()
+      else playVirusMove()
+    }
+    if (next.phase === 'round-complete' || next.phase === 'game-over') {
+      playRoundComplete()
+    }
+  } else if (game && next.trick.length > game.trick.length) {
+    playCardSnap()
+  }
   game = next
   const label = next.log.at(-1)?.text ?? `Round ${next.roundNumber}, trick ${next.tricksPlayedThisRound + 1}`
   replayHistory = replayHistory
@@ -173,6 +201,7 @@ function persistGame(): void {
 }
 
 function startGame(): void {
+  playCardDeal()
   seenTrick = 0
   overlay = 'none'
   selectedId = ''
